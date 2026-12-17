@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
+import TextAlign from "@tiptap/extension-text-align";
 import {
   Bold,
   Italic,
@@ -11,6 +12,9 @@ import {
   List,
   ListOrdered,
   Link2,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
   Undo,
   Redo,
   X,
@@ -367,6 +371,12 @@ function LinkPickerDialog({
 
 /* ---------- Menu bar ---------- */
 
+const ALIGN_OPTIONS = [
+  { value: "left", label: "Align Left", Icon: AlignLeft },
+  { value: "center", label: "Align Center", Icon: AlignCenter },
+  { value: "right", label: "Align Right", Icon: AlignRight },
+];
+
 const MenuBar = ({ editor }) => {
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkSelectionError, setLinkSelectionError] = useState("");
@@ -509,6 +519,35 @@ const MenuBar = ({ editor }) => {
 
         <div className="mx-1 h-5 w-px bg-gray-300"></div>
 
+        {ALIGN_OPTIONS.map(({ value, label, Icon }) => {
+          // Left is the default, so a paragraph with no alignment counts as left
+          const active =
+            value === "left"
+              ? !editor.isActive({ textAlign: "center" }) &&
+                !editor.isActive({ textAlign: "right" })
+              : editor.isActive({ textAlign: value });
+          return (
+            <button
+              key={value}
+              type="button"
+              onClick={() =>
+                value === "left"
+                  ? editor.chain().focus().unsetTextAlign().run()
+                  : editor.chain().focus().setTextAlign(value).run()
+              }
+              aria-pressed={active}
+              className={`rounded-md p-1.5 ${active
+                ? "bg-indigo-100 text-indigo-700"
+                : "text-gray-600 hover:bg-gray-200"}`}
+              title={label}
+            >
+              <Icon className="h-4 w-4" />
+            </button>
+          );
+        })}
+
+        <div className="mx-1 h-5 w-px bg-gray-300"></div>
+
         <button
           type="button"
           onClick={() => editor.chain().focus().toggleBulletList().run()}
@@ -607,6 +646,10 @@ export default function RichTextEditor({
         HTMLAttributes: {
           class: "text-indigo-600 underline",
         },
+      }),
+      TextAlign.configure({
+        types: ["paragraph"],
+        alignments: ["left", "center", "right"],
       }),
       Placeholder.configure({
         placeholder,
