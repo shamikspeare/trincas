@@ -27,6 +27,11 @@ export function InstagramReelCard({ video, index = 0 }) {
   return (
     <article className="snap-start shrink-0 w-[78%] sm:w-[46%] lg:w-[23%]">
       <div className="overflow-hidden rounded-[22px] border border-gray-200 bg-white shadow-sm">
+        {heading ? (
+          <div className="border-b border-gray-100 px-4 py-3 text-center">
+            <h3 className="font-serif text-lg font-bold leading-snug text-gray-900">{heading}</h3>
+          </div>
+        ) : null}
         <div className="relative aspect-[9/16] bg-gray-100">
           <iframe
             src={embedUrl}
@@ -38,11 +43,6 @@ export function InstagramReelCard({ video, index = 0 }) {
             referrerPolicy="strict-origin-when-cross-origin"
           />
         </div>
-        {heading ? (
-          <div className="px-4 pt-4 text-center">
-            <h3 className="font-serif text-lg text-gray-900">{heading}</h3>
-          </div>
-        ) : null}
         <a
           href={canonicalUrl}
           target="_blank"
