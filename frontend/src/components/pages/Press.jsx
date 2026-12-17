@@ -56,7 +56,7 @@ const Press = () => {
               No press items available yet.
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-6">
+            <div className="mx-auto flex max-w-2xl flex-col gap-6">
               {cards.map((card) => (
                 <PressCard key={card.id} card={card} />
               ))}
