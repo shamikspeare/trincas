@@ -13,6 +13,7 @@ import {
   Users,
   Eye,
   Clock,
+  PanelsTopLeft,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 
@@ -79,6 +80,15 @@ const sections = [
     from: "from-amber-100",
     to: "to-yellow-50",
     iconColor: "text-amber-600",
+  },
+  {
+    title: "Header & Footer",
+    description: "Change the site logo and footer contact details",
+    icon: PanelsTopLeft,
+    href: "/admin/site",
+    from: "from-stone-200",
+    to: "to-stone-50",
+    iconColor: "text-stone-700",
   },
 ];
 

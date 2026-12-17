@@ -25,6 +25,7 @@ import AdminHistory from "./admin/pages/HistoryEditor";
 import AdminMusic from "./admin/pages/MusicEditor";
 import AdminPress from "./admin/pages/PressEditor";
 import AdminBook from "./admin/pages/BookEditor";
+import AdminSiteSettings from "./admin/pages/SiteSettingsEditor";
 import { AuthProvider } from "./auth/AuthProvider";
 import ProtectedRoute from "./auth/ProtectedRoute";
 import PublicOnlyRoute from "./auth/PublicOnlyRoute";
@@ -113,6 +114,7 @@ function AppLayout() {
           <Route path="/admin/music" element={<ProtectedRoute><AdminMusic /></ProtectedRoute>} />
           <Route path="/admin/press" element={<ProtectedRoute><AdminPress /></ProtectedRoute>} />
           <Route path="/admin/book" element={<ProtectedRoute><AdminBook /></ProtectedRoute>} />
+          <Route path="/admin/site" element={<ProtectedRoute><AdminSiteSettings /></ProtectedRoute>} />
         </Routes>
       </div>
     </div>
