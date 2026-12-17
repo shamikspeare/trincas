@@ -14,6 +14,7 @@ import ImageProcessingModal from "../components/ImageProcessingModal";
 import ImageUploadSummaryMessage from "../components/ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
 import PageLayoutEditor from "../components/PageLayoutEditor";
+import MenuImagesEditor from "../components/MenuImagesEditor";
 import { getFoodPageKey } from "../../lib/pageLayouts";
 import { FOOD_CUISINES } from "../../lib/foodCuisines";
 
@@ -273,6 +274,7 @@ function CuisinePageEditor({ cuisine, notify }) {
       addImageCardLabel="Add Food & Vibe photo"
       imageCardNameLabel="Dish name"
       imageCardNamePlaceholder="Enter the dish name"
+      beforeContent={<MenuImagesEditor slug={cuisine.slug} cuisineName={cuisine.name} notify={notify} />}
     />
   );
 }
@@ -377,7 +379,7 @@ export default function FoodEditor() {
         <section className="mt-10">
           <h2 className="text-3xl font-semibold text-gray-900 sm:text-4xl">Cuisine Pages</h2>
           <p className="mt-1 text-lg text-gray-500 sm:text-xl">
-            Manage each cuisine's combined Food &amp; Vibe photos and Instagram reels.
+            Manage each cuisine's menu images and its combined Food &amp; Vibe photos and Instagram reels.
           </p>
 
           <div className="mt-4 space-y-3">
