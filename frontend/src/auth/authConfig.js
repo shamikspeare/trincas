@@ -48,7 +48,16 @@ const DEFAULT_AUTH_REDIRECT_URL = "https://trincas.vercel.app/dashboard";
 
 export function getAuthRedirectUrl() {
   const configuredRedirectUrl = import.meta.env.VITE_AUTH_REDIRECT_URL?.trim();
-  const redirectUrl = configuredRedirectUrl || DEFAULT_AUTH_REDIRECT_URL;
+  const publicAppUrl = import.meta.env.VITE_PUBLIC_APP_URL?.trim();
+  let redirectUrl = configuredRedirectUrl || DEFAULT_AUTH_REDIRECT_URL;
+
+  if (!configuredRedirectUrl && publicAppUrl) {
+    try {
+      redirectUrl = new URL("/dashboard", publicAppUrl).toString();
+    } catch {
+      redirectUrl = DEFAULT_AUTH_REDIRECT_URL;
+    }
+  }
 
   try {
     const parsedUrl = new URL(redirectUrl);
