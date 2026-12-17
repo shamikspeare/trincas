@@ -100,6 +100,7 @@ export default function PageLayoutEditor({
   leadImageFirst = false,
   leadImageAspect = null,
   leadImagePreviewRatio = "aspect-[16/10]",
+  beforeContent = null,
 }) {
   const [layout, setLayout] = useState(null);
   const [imageCards, setImageCards] = useState([]);
@@ -406,6 +407,8 @@ export default function PageLayoutEditor({
         <h3 className="text-2xl font-semibold text-gray-900">{title}</h3>
         <p className="mt-1 text-sm text-gray-500">Content appears in the same order on the public page.</p>
       </div>
+
+      {beforeContent}
 
       {leadImageFirst ? leadImageSection : null}
 

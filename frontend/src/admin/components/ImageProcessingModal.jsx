@@ -37,7 +37,9 @@ const RATIOS = [
   [9 / 16, "9:16 Story"],
 ];
 
-export default function ImageProcessingModal({ open, file, aspect = null, onCancel, onSave }) {
+const DEFAULT_OUTPUT_OPTIONS = { maxWidth: 1200, maxHeight: 1200, quality: 80 };
+
+export default function ImageProcessingModal({ open, file, aspect = null, outputOptions = DEFAULT_OUTPUT_OPTIONS, onCancel, onSave }) {
   const [src, setSrc] = useState("");
   const [dimensions, setDimensions] = useState(null);
   const [crop, setCrop] = useState(null);
@@ -174,7 +176,7 @@ export default function ImageProcessingModal({ open, file, aspect = null, onCanc
     if (!crop) return;
     setSaving(true);
     try {
-      await onSave?.({ crop, maxWidth: 1200, maxHeight: 1200, quality: 80 });
+      await onSave?.({ crop, ...outputOptions });
     } finally {
       setSaving(false);
     }
