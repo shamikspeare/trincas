@@ -16,7 +16,7 @@ import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } 
 import PageLayoutEditor from "../components/PageLayoutEditor";
 import MenuImagesEditor from "../components/MenuImagesEditor";
 import { getFoodPageKey } from "../../lib/pageLayouts";
-import { FOOD_CUISINES } from "../../lib/foodCuisines";
+import { FOOD_CUISINES, FOOD_TEXT_SLUGS } from "../../lib/foodCuisines";
 
 const BUCKET = "food";
 
@@ -274,6 +274,9 @@ function CuisinePageEditor({ cuisine, notify }) {
       addImageCardLabel="Add Food & Vibe photo"
       imageCardNameLabel="Dish name"
       imageCardNamePlaceholder="Enter the dish name"
+      showPageText={FOOD_TEXT_SLUGS.includes(cuisine.slug)}
+      pageTextTitle="Page text"
+      pageTextHelpText="Shown on the public page between the menu and Food & Vibe."
       beforeContent={<MenuImagesEditor slug={cuisine.slug} cuisineName={cuisine.name} notify={notify} />}
     />
   );

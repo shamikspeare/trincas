@@ -101,6 +101,9 @@ export default function PageLayoutEditor({
   leadImageAspect = null,
   leadImagePreviewRatio = "aspect-[16/10]",
   beforeContent = null,
+  showPageText = false,
+  pageTextTitle = "Page text",
+  pageTextHelpText,
 }) {
   const [layout, setLayout] = useState(null);
   const [imageCards, setImageCards] = useState([]);
@@ -349,6 +352,17 @@ export default function PageLayoutEditor({
     else await load();
   }
 
+  async function updateInstagramHeading(video, value) {
+    const heading = value.trim() || null;
+    if ((video.heading || null) === heading) return;
+    const { error: updateError } = await supabase.from("page_instagram_videos").update({ heading }).eq("id", video.id);
+    if (updateError) notify?.("error", updateError.message || "Failed to save reel heading");
+    else {
+      setInstagramVideos((current) => current.map((item) => (item.id === video.id ? { ...item, heading } : item)));
+      notify?.("success", "Reel heading saved");
+    }
+  }
+
   async function removeInstagramVideo(id) {
     setSaving(true);
     try {
@@ -373,6 +387,29 @@ export default function PageLayoutEditor({
 
   const isMusicPage = Boolean(pageKey?.startsWith("music"));
   const hideHeadingText = isFoodPage || isMusicPage;
+  const pageTextSection = showPageText ? (
+    <section>
+      <h4 className="text-lg font-semibold text-gray-900">{pageTextTitle}</h4>
+      {pageTextHelpText ? <p className="mt-1 text-sm text-gray-500">{pageTextHelpText}</p> : null}
+      {isTextEditing ? (
+        <>
+          <RichTextEditor
+            value={draft.body}
+            onChange={(html) => setDraft((current) => ({ ...current, body: html }))}
+            placeholder="Type the text for this page..."
+          />
+          <button type="button" onClick={saveText} disabled={saving} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save text
+          </button>
+        </>
+      ) : (
+        <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+          {layout?.body ? <div className="prose prose-sm max-w-none text-gray-700 [&_a]:text-indigo-600 [&_a]:underline" dangerouslySetInnerHTML={{ __html: sanitizeHtml(layout.body) }} /> : <p className="text-sm text-gray-500">No text saved.</p>}
+          <button type="button" onClick={() => setIsTextEditing(true)} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700"><Pencil className="h-4 w-4" />Edit text</button>
+        </div>
+      )}
+    </section>
+  ) : null;
   const showLeadImage = !isFoodPage;
 
   const cardSectionTitle = imageCardTitle || (isFoodPage ? "Feature dishes" : isMusicPage ? "Schedule cards" : "Image cards");
@@ -439,6 +476,8 @@ export default function PageLayoutEditor({
 
       {!leadImageFirst ? leadImageSection : null}
 
+      {hideHeadingText ? pageTextSection : null}
+
       {isFoodPage ? (
         <section>
           <h4 className="text-lg font-semibold text-gray-900">Food &amp; Vibe</h4>
@@ -486,6 +525,8 @@ export default function PageLayoutEditor({
                     <div className="flex aspect-square items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-100 via-rose-50 to-amber-100 text-rose-500">
                       <Play className="h-9 w-9" />
                     </div>
+                    <label className="mt-3 block text-xs font-medium text-gray-600" htmlFor={`instagram-heading-${item.id}`}>Reel heading</label>
+                    <input id={`instagram-heading-${item.id}`} defaultValue={item.heading || ""} onBlur={(event) => updateInstagramHeading(item, event.target.value)} placeholder="Enter an optional heading" className="mt-1 w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none" />
                     <label className="mt-3 block text-xs font-medium text-gray-600" htmlFor={`instagram-video-${item.id}`}>Instagram reel URL</label>
                     <div className="mt-1 flex items-center gap-1.5">
                       <input id={`instagram-video-${item.id}`} defaultValue={item.instagram_url} onBlur={(event) => updateInstagramVideo(item, event.target.value)} className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none" />
@@ -530,7 +571,10 @@ export default function PageLayoutEditor({
               {instagramVideos.map((video, index) => (
                 <div key={video.id} draggable onDragStart={() => setDragging({ type: "instagram", index })} onDragOver={(event) => event.preventDefault()} onDrop={() => handleInstagramDrop(index)} className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-2">
                   <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-gray-300" />
-                  <input defaultValue={video.instagram_url} onBlur={(event) => updateInstagramVideo(video, event.target.value)} className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row">
+                    <input defaultValue={video.heading || ""} onBlur={(event) => updateInstagramHeading(video, event.target.value)} placeholder="Reel heading (optional)" aria-label="Reel heading" className="min-w-0 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none sm:w-1/3" />
+                    <input defaultValue={video.instagram_url} onBlur={(event) => updateInstagramVideo(video, event.target.value)} aria-label="Instagram reel URL" className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none" />
+                  </div>
                   <button type="button" onClick={() => removeInstagramVideo(video.id)} disabled={saving} className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-50" aria-label="Remove Instagram reel"><Trash2 className="h-4 w-4" /></button>
                 </div>
               ))}
