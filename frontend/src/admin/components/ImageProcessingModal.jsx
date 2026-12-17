@@ -34,9 +34,12 @@ const HANDLE_STYLE = {
 const RATIOS = [
   [null, "Freeform"], [1, "1:1 Square"], [4 / 3, "4:3 Landscape"],
   [16 / 9, "16:9 Wide"], [3 / 4, "3:4 Portrait"], [2 / 3, "2:3 Portrait"],
+  [9 / 16, "9:16 Story"],
 ];
 
-export default function ImageProcessingModal({ open, file, aspect = null, onCancel, onSave }) {
+const DEFAULT_OUTPUT_OPTIONS = { maxWidth: 1200, maxHeight: 1200, quality: 80 };
+
+export default function ImageProcessingModal({ open, file, aspect = null, outputOptions = DEFAULT_OUTPUT_OPTIONS, onCancel, onSave }) {
   const [src, setSrc] = useState("");
   const [dimensions, setDimensions] = useState(null);
   const [crop, setCrop] = useState(null);
@@ -150,7 +153,6 @@ export default function ImageProcessingModal({ open, file, aspect = null, onCanc
       // use width as source of truth for aspect ratio
       const naturalW = dimensions?.width || 1;
       const naturalH = dimensions?.height || 1;
-      const stageAspect = stageRect.width / stageRect.height;
       const imageAspect = naturalW / naturalH;
       // crop coords are relative to image, so ratio in crop-space needs adjusting for stage distortion
       const aspectInCropSpace = selectedAspect / imageAspect;
@@ -174,7 +176,7 @@ export default function ImageProcessingModal({ open, file, aspect = null, onCanc
     if (!crop) return;
     setSaving(true);
     try {
-      await onSave?.({ crop, maxWidth: 1200, maxHeight: 1200, quality: 80 });
+      await onSave?.({ crop, ...outputOptions });
     } finally {
       setSaving(false);
     }

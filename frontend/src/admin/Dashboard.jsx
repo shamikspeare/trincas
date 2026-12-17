@@ -8,12 +8,12 @@ import {
   Landmark,
   Newspaper,
   BookOpen,
-  Rainbow,
   Star,
   ArrowRight,
   Users,
   Eye,
   Clock,
+  PanelsTopLeft,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 
@@ -64,22 +64,13 @@ const sections = [
     iconColor: "text-rose-700",
   },
   {
-    title: "Books",
-    description: "Manage the text and images on the Books page",
+    title: "Book & Blog",
+    description: "Manage the Trincas Timeline Project blog posts",
     icon: BookOpen,
     href: "/admin/book",
     from: "from-slate-200",
     to: "to-gray-50",
     iconColor: "text-slate-700",
-  },
-  {
-    title: "LGBTQ+",
-    description: "Manage LGBTQ+ heritage, stories and initiatives",
-    icon: Rainbow,
-    href: "/admin/lgbtq",
-    from: "from-fuchsia-100",
-    to: "to-indigo-50",
-    iconColor: "text-fuchsia-600",
   },
   {
     title: "Reviews",
@@ -89,6 +80,15 @@ const sections = [
     from: "from-amber-100",
     to: "to-yellow-50",
     iconColor: "text-amber-600",
+  },
+  {
+    title: "Header & Footer",
+    description: "Change the site logo and footer contact details",
+    icon: PanelsTopLeft,
+    href: "/admin/site",
+    from: "from-stone-200",
+    to: "to-stone-50",
+    iconColor: "text-stone-700",
   },
 ];
 

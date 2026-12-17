@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence, Reorder, useDragControls } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { HexColorPicker, HexColorInput } from "react-colorful";
 import {
   Plus,
   Trash2,
@@ -11,26 +12,51 @@ import {
   Pencil,
   X,
   Newspaper,
-  GripVertical
+  GripVertical,
+  ChevronLeft,
+  ChevronRight,
+  Pipette,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import PressCard, { DEFAULT_LOGO_BG } from "../../components/PressCard";
 import ImageUploadSummaryMessage from "../components/ImageUploadSummaryMessage";
-import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
 import ImageProcessingModal from "../components/ImageProcessingModal";
+import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { detectLogoBackground } from "../utils/detectLogoBackground";
 
+// Existing public bucket; logos live under their own folder.
 const BUCKET = "press-images";
+const LOGO_FOLDER = "press-logos";
+const TABLE = "press_cards";
+const HEX_RE = /^#[0-9a-f]{6}$/i;
 
-async function uploadImage(file, options = {}) {
+const inputClass =
+  "mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:text-sm";
+
+function reorder(items, from, to) {
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
+function normaliseLink(value) {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return null;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+async function uploadLogo(file, options = {}) {
   const processedFile = await processImage(file, options);
   const summary = getImageProcessingSummary(processedFile);
-  const path = `public/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.webp`;
+  const path = `${LOGO_FOLDER}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.webp`;
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
     .upload(path, processedFile, { upsert: true, cacheControl: "3600", contentType: "image/webp" });
   if (uploadError) throw uploadError;
 
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-  if (!data?.publicUrl) throw new Error("Could not resolve public URL for uploaded image");
+  if (!data?.publicUrl) throw new Error("Could not resolve public URL for uploaded logo");
   return { publicUrl: data.publicUrl, summary };
 }
 
@@ -42,7 +68,7 @@ function Toast({ toast }) {
       initial={{ opacity: 0, y: -12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -12 }}
-      className={`fixed right-6 top-6 z-50 flex items-start gap-3 rounded-xl border p-4 text-sm font-medium shadow-xl backdrop-blur-md max-w-md ${
+      className={`fixed right-6 top-6 z-[60] flex items-start gap-3 rounded-xl border p-4 text-sm font-medium shadow-xl backdrop-blur-md max-w-md ${
         isError
           ? "border-rose-200 bg-rose-50/95 text-rose-800"
           : "border-emerald-200 bg-white/95 text-gray-800"
@@ -54,75 +80,140 @@ function Toast({ toast }) {
   );
 }
 
-// Reorderable Card Component
-function PressItemCard({ item, onEdit, onDelete, onDragEnd }) {
-  const dragControls = useDragControls();
-
+function AdminCard({ card, index, count, disabled, onEdit, onDelete, onDragStart, onDragEnd, onDrop, onMove }) {
   return (
-    <Reorder.Item
-      value={item}
-      id={item.id}
-      dragListener={false}
-      dragControls={dragControls}
+    <article
+      draggable={!disabled}
+      onDragStart={() => onDragStart(index)}
       onDragEnd={onDragEnd}
-      className="relative overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200 flex flex-col group w-[240px]"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={() => onDrop(index)}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200 ${disabled ? "cursor-wait opacity-70" : "cursor-grab active:cursor-grabbing"}`}
     >
-      <div className="aspect-[3/4] w-full bg-gray-100 relative shrink-0">
-        {item.image_url ? (
-          <img src={item.image_url} alt="" className="h-full w-full object-cover" />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center text-gray-400">
-            <ImagePlus className="h-8 w-8 opacity-20" />
-          </div>
-        )}
-        
-        {/* Drag handle overlay */}
-        <div 
-          className="absolute top-2 left-2 p-1.5 rounded-lg bg-black/40 backdrop-blur-sm text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
-          onPointerDown={(e) => dragControls.start(e)}
+      <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+          <GripVertical className="h-4 w-4" aria-hidden="true" />
+          <span>Drag to reorder</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onMove(index, -1)}
+            disabled={disabled || index === 0}
+            className="rounded-md p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
+            aria-label="Move card earlier"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onMove(index, 1)}
+            disabled={disabled || index === count - 1}
+            className="rounded-md p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
+            aria-label="Move card later"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="p-3">
+        <PressCard card={card} preview className="pointer-events-none" />
+      </div>
+
+      <div className="mt-auto flex items-center justify-between gap-1 border-t border-gray-100 p-2">
+        <button
+          type="button"
+          onClick={() => onEdit(card)}
+          className="inline-flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100"
         >
-          <GripVertical className="h-4 w-4" />
+          <Pencil className="h-3.5 w-3.5" /> Edit
+        </button>
+        <button
+          type="button"
+          onClick={() => onDelete(card.id)}
+          className="inline-flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+        >
+          <Trash2 className="h-3.5 w-3.5" /> Delete
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function ColorField({ value, detected, detecting, canDetect, onChange, onDetect }) {
+  const color = HEX_RE.test(value) ? value : DEFAULT_LOGO_BG;
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700">Logo background colour</label>
+      <p className="mt-0.5 text-xs text-gray-500">
+        Picked automatically from the bottom-right pixel of the logo. Adjust it below if the card panel doesn't blend.
+      </p>
+      <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start">
+        <div className="shrink-0">
+          <HexColorPicker color={color} onChange={onChange} />
+        </div>
+        <div className="flex flex-1 flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-9 w-9 shrink-0 rounded-md ring-1 ring-inset ring-gray-300"
+              style={{ backgroundColor: color }}
+              aria-hidden="true"
+            />
+            <div className="flex flex-1 items-center rounded-md border border-gray-300 px-3 py-2 shadow-sm focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500">
+              <span className="mr-1 text-sm text-gray-400">#</span>
+              <HexColorInput
+                color={color}
+                onChange={onChange}
+                aria-label="Hex colour"
+                className="w-full bg-transparent text-sm uppercase text-gray-900 outline-none"
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onDetect}
+            disabled={!canDetect || detecting}
+            className="inline-flex items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {detecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pipette className="h-4 w-4" />}
+            Detect from logo
+          </button>
+          {detected && detected.toLowerCase() !== color.toLowerCase() ? (
+            <button
+              type="button"
+              onClick={() => onChange(detected)}
+              className="inline-flex items-center gap-2 self-start text-xs text-indigo-600 hover:underline"
+            >
+              <span className="h-3 w-3 rounded-sm ring-1 ring-gray-300" style={{ backgroundColor: detected }} />
+              Reset to detected {detected.toUpperCase()}
+            </button>
+          ) : null}
         </div>
       </div>
-      
-      <div className="p-3 flex flex-col bg-white">
-        <div className="mb-2">
-          <h3 className="font-semibold text-gray-900 line-clamp-1 text-sm">{item.title || 'Untitled'}</h3>
-          <p className="mt-0.5 text-xs text-gray-500 line-clamp-1">{item.publication || 'No publication'}</p>
-        </div>
-        <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-1">
-          <button
-            onClick={() => onEdit(item)}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 transition-colors flex-1 justify-center"
-          >
-            <Pencil className="h-3.5 w-3.5" /> Edit
-          </button>
-          <button
-            onClick={() => onDelete(item.id)}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors flex-1 justify-center"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Delete
-          </button>
-        </div>
-      </div>
-    </Reorder.Item>
+    </div>
   );
 }
 
 export default function PressEditor() {
-  const [items, setItems] = useState([]);
+  const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
+  const [draggingIndex, setDraggingIndex] = useState(null);
+  const [reordering, setReordering] = useState(false);
 
-  // Form State
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formData, setFormData] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  // Image Upload State
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [fileToCrop, setFileToCrop] = useState(null);
   const [imageBusy, setImageBusy] = useState(false);
+  const [detectedColor, setDetectedColor] = useState(null);
+  const [detecting, setDetecting] = useState(false);
+  // The original file + crop of the latest upload, so "Detect" reads the
+  // uncompressed pixel instead of the WebP copy.
+  const logoSourceRef = useRef(null);
   const fileInputRef = useRef(null);
 
   function notify(type, message) {
@@ -130,32 +221,41 @@ export default function PressEditor() {
     window.setTimeout(() => setToast(null), 3000);
   }
 
-  const fetchItems = async () => {
+  const fetchCards = async () => {
     setLoading(true);
     const { data, error } = await supabase
-      .from("press_items")
+      .from(TABLE)
       .select("*")
       .order("sort_order", { ascending: true })
-      .order("published_date", { ascending: false });
-
+      .order("created_at", { ascending: true });
     if (error) {
-      notify("error", "Failed to fetch press items");
       console.error(error);
+      notify("error", "Failed to fetch press cards");
     } else {
-      setItems(data || []);
+      setCards(data || []);
     }
     setLoading(false);
   };
 
   useEffect(() => {
-    fetchItems();
+    fetchCards();
   }, []);
 
-  const openForm = (item = null) => {
-    if (item) {
-      setFormData({ ...item });
+  const openForm = (card = null) => {
+    logoSourceRef.current = null;
+    setDetectedColor(null);
+    if (card) {
+      setFormData({ ...card, author: card.author || "", link: card.link || "" });
     } else {
-      setFormData({ title: "", publication: "", image_url: "", link: "", published_date: "", sort_order: items.length });
+      const nextSortOrder = cards.reduce((highest, c) => Math.max(highest, c.sort_order ?? -1), -1) + 1;
+      setFormData({
+        logo_url: "",
+        logo_bg_color: DEFAULT_LOGO_BG,
+        headline: "",
+        author: "",
+        link: "",
+        sort_order: nextSortOrder,
+      });
     }
     setIsFormOpen(true);
   };
@@ -165,89 +265,90 @@ export default function PressEditor() {
     setFormData(null);
   };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
+  const setField = (field, value) => setFormData((prev) => ({ ...prev, [field]: value }));
 
-    if (!formData?.title?.trim()) {
-      notify("error", "Add a title before saving this press item");
-      return;
-    }
+  const handleSave = async (event) => {
+    event.preventDefault();
+    if (!formData?.logo_url) return notify("error", "Upload a publication logo before saving");
+    if (!formData?.headline?.trim()) return notify("error", "Add a headline before saving");
 
-    if (!formData?.image_url) {
-      notify("error", "Upload an image before saving this press item");
-      return;
-    }
+    const bg = HEX_RE.test(formData.logo_bg_color) ? formData.logo_bg_color.toLowerCase() : DEFAULT_LOGO_BG;
+    const payload = {
+      logo_url: formData.logo_url,
+      logo_bg_color: bg,
+      headline: formData.headline.trim(),
+      author: formData.author?.trim() || null,
+      link: normaliseLink(formData.link),
+      sort_order: formData.sort_order ?? 0,
+    };
 
     setSaving(true);
     try {
-      const payload = { ...formData, title: formData.title.trim() };
-      if (!payload.published_date) {
-        payload.published_date = null;
-      }
-
-      if (payload.id) {
-        const { error } = await supabase.from("press_items").update(payload).eq("id", payload.id);
-        if (error) throw error;
-        notify("success", "Press item updated successfully");
-      } else {
-        const { error } = await supabase.from("press_items").insert([payload]);
-        if (error) throw error;
-        notify("success", "Press item added successfully");
-      }
+      const { error } = formData.id
+        ? await supabase.from(TABLE).update(payload).eq("id", formData.id)
+        : await supabase.from(TABLE).insert([payload]);
+      if (error) throw error;
+      notify("success", formData.id ? "Press card updated" : "Press card added");
       closeForm();
-      fetchItems();
+      await fetchCards();
     } catch (err) {
       console.error(err);
-      notify("error", err.message || "Failed to save press item");
+      notify("error", err.message || "Failed to save press card");
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this press item?")) return;
-    try {
-      const { error } = await supabase.from("press_items").delete().eq("id", id);
-      if (error) throw error;
-      notify("success", "Press item deleted");
-      fetchItems();
-    } catch (err) {
-      console.error(err);
-      notify("error", "Failed to delete press item");
+    if (!window.confirm("Delete this press card?")) return;
+    const { error } = await supabase.from(TABLE).delete().eq("id", id);
+    if (error) {
+      console.error(error);
+      notify("error", "Failed to delete press card");
+      return;
     }
+    notify("success", "Press card deleted");
+    fetchCards();
   };
 
-  // Drag and drop reordering
-  const handleReorderChange = (newOrder) => {
-    setItems(newOrder);
-  };
-
-  const handleDragEnd = async () => {
+  const persistOrder = async (ordered) => {
+    const next = ordered.map((card, index) => ({ ...card, sort_order: index }));
+    setCards(next);
+    setReordering(true);
     try {
-      // Create a payload array with updated sort_order based on the new array indices
-      const updates = items.map((item, index) => ({
-        id: item.id,
-        title: item.title,
-        publication: item.publication,
-        link: item.link,
-        image_url: item.image_url,
-        published_date: item.published_date,
-        sort_order: index,
-      }));
-      
-      const { error } = await supabase.from("press_items").upsert(updates, { onConflict: 'id' });
-      if (error) throw error;
-      
+      const results = await Promise.all(
+        next.map((card) => supabase.from(TABLE).update({ sort_order: card.sort_order }).eq("id", card.id))
+      );
+      const failed = results.find((r) => r.error);
+      if (failed?.error) throw failed.error;
+      notify("success", "Press order saved");
     } catch (err) {
       console.error("Failed to save reorder", err);
       notify("error", "Failed to save new order");
-      fetchItems(); // revert to original order if failed
+      await fetchCards();
+    } finally {
+      setReordering(false);
     }
   };
 
-  // Image Handlers
-  const handleFileSelect = (e) => {
-    const file = e.target.files?.[0];
+  const handleDrop = async (dropIndex) => {
+    if (draggingIndex === null || draggingIndex === dropIndex || reordering) {
+      setDraggingIndex(null);
+      return;
+    }
+    const next = reorder(cards, draggingIndex, dropIndex);
+    setDraggingIndex(null);
+    await persistOrder(next);
+  };
+
+  const moveCard = async (index, direction) => {
+    const target = index + direction;
+    if (target < 0 || target >= cards.length || reordering) return;
+    await persistOrder(reorder(cards, index, target));
+  };
+
+  const handleFileSelect = (event) => {
+    const file = event.target.files?.[0];
     if (!file) return;
     try {
       validateImage(file);
@@ -256,19 +357,60 @@ export default function PressEditor() {
     } catch (err) {
       notify("error", err.message);
     }
-    // reset input so the same file can be selected again if modal is closed
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleProcessedImage = async (options) => {
-    setImageBusy(true);
+  const runDetection = async (source) => {
+    setDetecting(true);
     try {
-      const { publicUrl, summary } = await uploadImage(fileToCrop, options);
-      setFormData(prev => ({ ...prev, image_url: publicUrl }));
-      notify("success", <ImageUploadSummaryMessage title="Image uploaded" summary={summary} />);
+      const hex = await detectLogoBackground(source.file, source.crop);
+      setDetectedColor(hex);
+      setField("logo_bg_color", hex);
+      return hex;
     } catch (err) {
       console.error(err);
-      notify("error", "Failed to upload image");
+      notify("error", "Could not detect the logo background colour. Pick it manually.");
+      return null;
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const handleDetectClick = async () => {
+    if (logoSourceRef.current) {
+      await runDetection(logoSourceRef.current);
+      return;
+    }
+    if (!formData?.logo_url) return;
+    // Editing an existing card: read the stored logo instead.
+    try {
+      setDetecting(true);
+      const response = await fetch(formData.logo_url, { mode: "cors" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const file = new File([blob], "logo", { type: blob.type || "image/webp" });
+      await runDetection({ file, crop: null });
+    } catch (err) {
+      console.error(err);
+      notify("error", "Could not read the saved logo. Pick the colour manually.");
+      setDetecting(false);
+    }
+  };
+
+  const handleProcessedImage = async (options) => {
+    const source = { file: fileToCrop, crop: options?.crop || null };
+    setImageBusy(true);
+    try {
+      const [{ publicUrl, summary }] = await Promise.all([
+        uploadLogo(fileToCrop, options),
+        runDetection(source),
+      ]);
+      logoSourceRef.current = source;
+      setField("logo_url", publicUrl);
+      notify("success", <ImageUploadSummaryMessage title="Logo uploaded" summary={summary} />);
+    } catch (err) {
+      console.error(err);
+      notify("error", "Failed to upload logo");
     } finally {
       setImageBusy(false);
       setImageModalOpen(false);
@@ -277,61 +419,65 @@ export default function PressEditor() {
   };
 
   const handleRemoveImage = () => {
-    setFormData(prev => ({ ...prev, image_url: "" }));
+    logoSourceRef.current = null;
+    setDetectedColor(null);
+    setField("logo_url", "");
   };
 
   return (
     <div className="min-h-screen bg-gray-50 px-10 py-8">
       <AnimatePresence>{toast && <Toast toast={toast} />}</AnimatePresence>
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold text-gray-900 sm:text-4xl">Press</h1>
-          <p className="mt-1 text-base text-gray-500 sm:text-lg">Add a titled image for each press article or mention, then drag cards to reorder them.</p>
+          <p className="mt-1 text-base text-gray-500 sm:text-lg">
+            Add a card for each article: publication logo, headline, author and link. Drag cards to reorder them.
+          </p>
         </div>
         <button
           onClick={() => openForm()}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+          className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
         >
           <Plus className="h-4 w-4" />
-          Add Item
+          Add Card
         </button>
       </div>
 
       <div className="mt-8">
         {loading ? (
-          <div className="flex py-10 justify-center">
+          <div className="flex justify-center py-10">
             <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
           </div>
-        ) : items.length === 0 ? (
+        ) : cards.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-300 p-12 text-center">
             <Newspaper className="mx-auto h-12 w-12 text-gray-300" />
-            <h3 className="mt-2 text-sm font-semibold text-gray-900">No press items</h3>
-            <p className="mt-1 text-sm text-gray-500">Get started by adding a new press article.</p>
+            <h3 className="mt-2 text-sm font-semibold text-gray-900">No press cards</h3>
+            <p className="mt-1 text-sm text-gray-500">Get started by adding the first press card.</p>
           </div>
         ) : (
-          <Reorder.Group
-            axis="x"
-            values={items}
-            onReorder={handleReorderChange}
-            className="flex flex-wrap gap-6"
-          >
-            {items.map((item) => (
-              <PressItemCard 
-                key={item.id} 
-                item={item} 
-                onEdit={openForm} 
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {cards.map((card, index) => (
+              <AdminCard
+                key={card.id}
+                card={card}
+                index={index}
+                count={cards.length}
+                disabled={reordering}
+                onEdit={openForm}
                 onDelete={handleDelete}
-                onDragEnd={handleDragEnd}
+                onDragStart={setDraggingIndex}
+                onDragEnd={() => setDraggingIndex(null)}
+                onDrop={handleDrop}
+                onMove={moveCard}
               />
             ))}
-          </Reorder.Group>
+          </div>
         )}
       </div>
 
-      {/* Form Modal */}
       <AnimatePresence>
-        {isFormOpen && (
+        {isFormOpen && formData && (
           <div className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto p-4 sm:p-6">
             <motion.div
               initial={{ opacity: 0 }}
@@ -344,89 +490,39 @@ export default function PressEditor() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative z-50 w-full max-w-2xl rounded-2xl bg-white shadow-xl flex flex-col max-h-[90vh]"
+              className="relative z-50 flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white shadow-xl"
             >
               <div className="flex items-center justify-between border-b px-6 py-4">
                 <h2 className="text-lg font-semibold text-gray-900">
-                  {formData?.id ? "Edit Press Item" : "Add Press Item"}
+                  {formData.id ? "Edit Press Card" : "Add Press Card"}
                 </h2>
-                <button
-                  onClick={closeForm}
-                  className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-500"
-                >
+                <button onClick={closeForm} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-500" aria-label="Close">
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              <div className="overflow-y-auto p-6 flex-1">
-                <form id="press-form" onSubmit={handleSave} className="space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    <div className="sm:col-span-2">
-                      <label className="block text-sm font-medium text-gray-700">Title <span className="text-rose-600">*</span></label>
-                      <input
-                        type="text"
-                        required
-                        value={formData?.title || ""}
-                        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:text-sm"
-                      />
-                    </div>
-
+              <div className="flex-1 overflow-y-auto p-6">
+                <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_260px]">
+                  <form id="press-form" onSubmit={handleSave} className="flex flex-col gap-6">
+                    {/* 1. Logo */}
                     <div>
-                      <label className="block text-sm font-medium text-gray-700">Publication</label>
-                      <input
-                        type="text"
-                        value={formData?.publication || ""}
-                        onChange={(e) => setFormData({ ...formData, publication: e.target.value })}
-                        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:text-sm"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Published Date</label>
-                      <input
-                        type="date"
-                        value={formData?.published_date ? formData.published_date.split('T')[0] : ""}
-                        onChange={(e) => setFormData({ ...formData, published_date: e.target.value })}
-                        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:text-sm"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block text-sm font-medium text-gray-700">Link URL</label>
-                      <input
-                        type="url"
-                        value={formData?.link || ""}
-                        onChange={(e) => setFormData({ ...formData, link: e.target.value })}
-                        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:text-sm"
-                        placeholder="https://..."
-                      />
-                    </div>
-                    
-                    <div className="sm:col-span-2">
-                      <label className="block text-sm font-medium text-gray-700">Sort Order</label>
-                      <input
-                        type="number"
-                        value={formData?.sort_order || 0}
-                        onChange={(e) => setFormData({ ...formData, sort_order: parseInt(e.target.value) || 0 })}
-                        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 sm:text-sm"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Image <span className="text-rose-600">*</span></label>
-                      <p className="mb-3 text-xs text-gray-500">This image and title appear together on the public Press page.</p>
-                      
-                      <div className="relative aspect-[3/4] w-full max-w-[200px] overflow-hidden rounded-xl bg-gray-100 border border-gray-200 group">
-                        {formData?.image_url ? (
+                      <label className="block text-sm font-medium text-gray-700">
+                        Publication logo <span className="text-rose-600">*</span>
+                      </label>
+                      <p className="mt-0.5 text-xs text-gray-500">JPG or PNG. You can crop it before it is compressed and uploaded.</p>
+                      <div
+                        className="group relative mt-3 flex h-36 w-full max-w-sm items-center justify-center overflow-hidden rounded-xl border border-gray-200 p-4"
+                        style={{ backgroundColor: formData.logo_url ? formData.logo_bg_color : undefined }}
+                      >
+                        {formData.logo_url ? (
                           <>
-                            <img src={formData.image_url} alt="" className="h-full w-full object-cover" />
-                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                            <img src={formData.logo_url} alt="" className="max-h-full max-w-full object-contain" />
+                            <div className="absolute inset-0 flex items-center justify-center gap-3 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                               <button
                                 type="button"
                                 onClick={() => fileInputRef.current?.click()}
                                 className="rounded-lg bg-white/20 p-2 text-white backdrop-blur-sm hover:bg-white/30"
-                                title="Replace image"
+                                title="Replace logo"
                               >
                                 <ImagePlus className="h-5 w-5" />
                               </button>
@@ -434,7 +530,7 @@ export default function PressEditor() {
                                 type="button"
                                 onClick={handleRemoveImage}
                                 className="rounded-lg bg-rose-500/80 p-2 text-white backdrop-blur-sm hover:bg-rose-500"
-                                title="Remove image"
+                                title="Remove logo"
                               >
                                 <Trash2 className="h-5 w-5" />
                               </button>
@@ -444,32 +540,83 @@ export default function PressEditor() {
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="flex h-full w-full flex-col items-center justify-center gap-2 text-gray-500 hover:bg-gray-200 transition-colors"
+                            className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200"
                           >
                             <ImagePlus className="h-6 w-6" />
-                            <span className="text-sm font-medium">Upload Image</span>
+                            <span className="text-sm font-medium">Upload logo</span>
                           </button>
                         )}
-                        
                         {imageBusy && (
                           <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/40 backdrop-blur-sm">
                             <Loader2 className="h-6 w-6 animate-spin text-white" />
                           </div>
                         )}
                       </div>
-                      <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileSelect}
-                        accept={IMAGE_ACCEPT}
-                        className="hidden"
+                      <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept={IMAGE_ACCEPT} className="hidden" />
+                    </div>
+
+                    <ColorField
+                      value={formData.logo_bg_color}
+                      detected={detectedColor}
+                      detecting={detecting}
+                      canDetect={Boolean(formData.logo_url)}
+                      onChange={(hex) => setField("logo_bg_color", hex)}
+                      onDetect={handleDetectClick}
+                    />
+
+                    {/* 2. Headline */}
+                    <div>
+                      <label htmlFor="press-headline" className="block text-sm font-medium text-gray-700">
+                        Headline <span className="text-rose-600">*</span>
+                      </label>
+                      <textarea
+                        id="press-headline"
+                        required
+                        rows={3}
+                        maxLength={500}
+                        value={formData.headline}
+                        onChange={(e) => setField("headline", e.target.value)}
+                        className={inputClass}
                       />
                     </div>
+
+                    {/* 3. Author */}
+                    <div>
+                      <label htmlFor="press-author" className="block text-sm font-medium text-gray-700">Author</label>
+                      <input
+                        id="press-author"
+                        type="text"
+                        maxLength={200}
+                        value={formData.author}
+                        onChange={(e) => setField("author", e.target.value)}
+                        className={inputClass}
+                        placeholder="e.g. Jane Doe"
+                      />
+                    </div>
+
+                    {/* 4. Link */}
+                    <div>
+                      <label htmlFor="press-link" className="block text-sm font-medium text-gray-700">Link</label>
+                      <input
+                        id="press-link"
+                        type="text"
+                        inputMode="url"
+                        value={formData.link}
+                        onChange={(e) => setField("link", e.target.value)}
+                        className={inputClass}
+                        placeholder="https://..."
+                      />
+                    </div>
+                  </form>
+
+                  <div className="lg:sticky lg:top-0 lg:self-start">
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">Live preview</p>
+                    <PressCard card={formData} preview />
                   </div>
-                </form>
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 border-t bg-gray-50 px-6 py-4 rounded-b-2xl">
+              <div className="flex items-center justify-end gap-3 rounded-b-2xl border-t bg-gray-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={closeForm}
@@ -500,7 +647,7 @@ export default function PressEditor() {
         }}
         file={fileToCrop}
         onSave={handleProcessedImage}
-        aspect={3/4}
+        aspect={null}
       />
     </div>
   );
