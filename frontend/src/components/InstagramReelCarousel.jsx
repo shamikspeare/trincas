@@ -22,6 +22,7 @@ export function InstagramReelCard({ video, index = 0 }) {
   const canonicalUrl = video.canonicalUrl || normalizeInstagramUrl(video.instagram_url);
   const embedUrl = video.embedUrl || (canonicalUrl ? getInstagramEmbedUrl(canonicalUrl) : null);
   if (!canonicalUrl || !embedUrl) return null;
+  const heading = video.heading?.trim();
 
   return (
     <article className="snap-start shrink-0 w-[78%] sm:w-[46%] lg:w-[23%]">
@@ -29,7 +30,7 @@ export function InstagramReelCard({ video, index = 0 }) {
         <div className="relative aspect-[9/16] bg-gray-100">
           <iframe
             src={embedUrl}
-            title={`Instagram video ${index + 1}`}
+            title={heading || `Instagram video ${index + 1}`}
             className="absolute inset-0 h-full w-full border-0"
             loading="lazy"
             allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
@@ -37,6 +38,11 @@ export function InstagramReelCard({ video, index = 0 }) {
             referrerPolicy="strict-origin-when-cross-origin"
           />
         </div>
+        {heading ? (
+          <div className="px-4 pt-4 text-center">
+            <h3 className="font-serif text-lg text-gray-900">{heading}</h3>
+          </div>
+        ) : null}
         <a
           href={canonicalUrl}
           target="_blank"

@@ -6,6 +6,8 @@ import { Expand, ImageOff, RefreshCw, X } from "lucide-react";
 import Breadcrumb from "../Breadcrumb";
 import { InstagramReelCard } from "../InstagramReelCarousel";
 import { fetchPageLayout, getFoodPageKey, normalizeInstagramUrl } from "../../lib/pageLayouts";
+import { FOOD_TEXT_SLUGS } from "../../lib/foodCuisines";
+import { sanitizeHtml } from "../../lib/sanitize";
 
 const pageVariants = {
   hidden: { opacity: 0, y: 18 },
@@ -153,6 +155,7 @@ export default function FoodSubPage({ slug: propSlug, title, basePath }) {
       ? [data.layout.lead_image_url]
       : [];
   const previewMenuImage = menuImages[0] || null;
+  const pageText = FOOD_TEXT_SLUGS.includes(slug) ? sanitizeHtml(data?.layout?.body || "") : "";
   const foodAndVibeItems = (data?.mediaItems || []).filter((item) =>
     item.kind === "image" ? Boolean(item.image_url) : Boolean(normalizeInstagramUrl(item.instagram_url))
   );
@@ -204,6 +207,15 @@ export default function FoodSubPage({ slug: propSlug, title, basePath }) {
             </div>
           )}
         </motion.section>
+
+        {pageText ? (
+          <motion.section variants={cardVariants} className="mx-auto mt-10 max-w-3xl sm:mt-12">
+            <div
+              className="prose max-w-none text-center text-gray-800 [&_a]:text-indigo-600 [&_a]:underline"
+              dangerouslySetInnerHTML={{ __html: pageText }}
+            />
+          </motion.section>
+        ) : null}
 
         {/* Food imagery and Instagram reels intentionally share one section. */}
         <motion.section variants={cardVariants} className="mt-10 sm:mt-12">

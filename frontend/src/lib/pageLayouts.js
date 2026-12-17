@@ -74,7 +74,7 @@ export async function fetchPageLayout(pageKey) {
       .order("display_order", { ascending: true }),
     supabase
       .from("page_instagram_videos")
-      .select("id, instagram_url, display_order, created_at")
+      .select("id, instagram_url, heading, display_order, created_at")
       .eq("page_key", pageKey)
       .order("display_order", { ascending: true }),
     foodSlug

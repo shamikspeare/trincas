@@ -94,7 +94,7 @@ export default function DiningSubPage() {
           <div className="space-y-8">
             {sections.length > 0 ? sections.map((section) =>
               section.section_type === 'image' ? (
-                section.image_url ? <div key={section.id}><img src={section.image_url} alt={section.alt_text || ''} className="w-full rounded-2xl object-cover" style={{ aspectRatio: '16 / 10' }} loading="lazy" decoding="async" /></div> : null
+                section.image_url ? <div key={section.id}><img src={section.image_url} alt={section.alt_text || ''} className="h-auto w-full rounded-2xl" loading="lazy" decoding="async" /></div> : null
               ) : (
                 <div key={section.id} className="prose max-w-none text-gray-800">
                   {section.heading ? <h2 className="text-2xl font-semibold mb-2">{section.heading}</h2> : null}

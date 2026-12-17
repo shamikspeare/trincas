@@ -16,3 +16,6 @@ export function mergeFoodCuisines(rows = []) {
     display_order: displayOrder,
   }));
 }
+
+// Cuisine pages that show a CMS text box between the menu and Food & Vibe.
+export const FOOD_TEXT_SLUGS = ["indian", "chinese", "continental", "desserts"];
