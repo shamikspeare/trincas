@@ -12,7 +12,7 @@ const Press = () => {
       setLoading(true);
       const { data, error } = await supabase
         .from('press_cards')
-        .select('id, logo_url, logo_bg_color, headline, author, link, sort_order')
+        .select('id, logo_url, logo_bg_color, headline, author, link, published_on, sort_order')
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true });
 
