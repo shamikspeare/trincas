@@ -104,6 +104,7 @@ export default function PageLayoutEditor({
   showPageText = false,
   pageTextTitle = "Page text",
   pageTextHelpText,
+  textOnly = false,
 }) {
   const [layout, setLayout] = useState(null);
   const [imageCards, setImageCards] = useState([]);
@@ -410,7 +411,7 @@ export default function PageLayoutEditor({
       )}
     </section>
   ) : null;
-  const showLeadImage = !isFoodPage;
+  const showLeadImage = !isFoodPage && !textOnly;
 
   const cardSectionTitle = imageCardTitle || (isFoodPage ? "Feature dishes" : isMusicPage ? "Schedule cards" : "Image cards");
   const cardItemLabel = imageCardItemLabel || (isFoodPage ? "Feature dish" : isMusicPage ? "Schedule card" : "Image card");
@@ -478,7 +479,7 @@ export default function PageLayoutEditor({
 
       {hideHeadingText ? pageTextSection : null}
 
-      {isFoodPage ? (
+      {textOnly ? null : isFoodPage ? (
         <section>
           <h4 className="text-lg font-semibold text-gray-900">Food &amp; Vibe</h4>
           <p className="mt-1 text-sm text-gray-500">
