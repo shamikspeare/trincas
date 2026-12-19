@@ -9,15 +9,6 @@ function hexToRgb(hex) {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
-/** True when white text reads better than dark text on this colour. */
-function isDark([r, g, b]) {
-  const lin = (c) => {
-    const v = c / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) < 0.35;
-}
-
 // Plain system font for the date, so the numbers read cleanly instead of
 // using the site's old-style serif figures.
 const DATE_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
@@ -59,15 +50,11 @@ export default function PressCard({ card, preview = false, className = '' }) {
   const hasLink = Boolean(card?.link) && !preview;
   const date = formatPressDate(card?.published_on);
   const rgb = hexToRgb(bg);
-  // Same colour as the logo panel, fading evenly from full opacity under the
-  // logo to fully transparent at the bottom of the card.
-  const bodyGradient = `linear-gradient(to bottom, rgba(${rgb.join(', ')}, 1) 0%, rgba(${rgb.join(', ')}, 0) 100%)`;
-  // On dark colours the headline and author sit on the darker top half, so
-  // they switch to white. The bottom row sits where the fade is near clear,
-  // so it stays dark.
-  const darkTop = isDark(rgb);
-  // A soft shadow keeps white text crisp where the fade gets lighter.
-  const lightTextStyle = darkTop ? { textShadow: '0 1px 3px rgba(0, 0, 0, 0.45)' } : undefined;
+  // Colour layer behind the glass: the exact logo colour right under the logo,
+  // fading out by the middle of the body. The lower half has no colour.
+  // The layer reaches 64px past the top and sides (clipped by the card) so the
+  // strong blur samples solid colour at the edges instead of a pale halo.
+  const colourWash = `linear-gradient(to bottom, rgba(${rgb.join(', ')}, 1) 0px, rgba(${rgb.join(', ')}, 1) 64px, rgba(${rgb.join(', ')}, 0) calc(64px + 50%))`;
   const Wrapper = hasLink ? 'a' : 'div';
   const wrapperProps = hasLink
     ? { href: card.link, target: '_blank', rel: 'noopener noreferrer' }
@@ -95,15 +82,30 @@ export default function PressCard({ card, preview = false, className = '' }) {
         )}
       </div>
 
-      <div
-        className="flex flex-1 flex-col rounded-b-2xl p-3 sm:p-5 lg:p-7"
-        style={{ backgroundImage: bodyGradient }}
-      >
-        <h3 className={`font-serif text-base font-bold leading-tight ${darkTop ? 'text-white' : 'text-gray-900'} sm:text-2xl lg:text-3xl`} style={lightTextStyle}>
+      <div className="relative flex flex-1 flex-col overflow-hidden rounded-b-2xl">
+        {/* 1. Colour wash from the logo colour, fading out by the middle. */}
+        <div
+          aria-hidden="true"
+          className="absolute -inset-x-16 -top-16 bottom-0"
+          style={{ backgroundImage: colourWash }}
+        />
+        {/* 2. Frosted glass on top of the wash: strong blur, translucent white,
+            a bright top edge and a soft inner highlight. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 border-t border-white/60 bg-white/10 backdrop-blur-3xl backdrop-saturate-150"
+          style={{
+            WebkitBackdropFilter: 'blur(64px) saturate(150%)',
+            boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -24px 48px rgba(255, 255, 255, 0.35)',
+          }}
+        />
+        {/* 3. Content. */}
+        <div className="relative flex flex-1 flex-col p-3 sm:p-5 lg:p-7">
+        <h3 className={`font-serif text-base font-bold leading-tight text-gray-900 sm:text-2xl lg:text-3xl`}>
           {card?.headline || 'Headline'}
         </h3>
         {card?.author && (
-          <p className={`mt-2 text-[10px] uppercase tracking-wider line-clamp-1 sm:mt-2 sm:text-xs ${darkTop ? 'text-white' : 'text-gray-600'}`} style={lightTextStyle}>
+          <p className={`mt-2 text-[10px] uppercase tracking-wider line-clamp-1 sm:mt-2 sm:text-xs text-gray-700`}>
             {card.author}
           </p>
         )}
@@ -129,6 +131,7 @@ export default function PressCard({ card, preview = false, className = '' }) {
             )}
           </div>
         )}
+        </div>
       </div>
     </Wrapper>
   );
