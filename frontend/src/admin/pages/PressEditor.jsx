@@ -245,7 +245,7 @@ export default function PressEditor() {
     logoSourceRef.current = null;
     setDetectedColor(null);
     if (card) {
-      setFormData({ ...card, author: card.author || "", link: card.link || "" });
+      setFormData({ ...card, author: card.author || "", link: card.link || "", published_on: card.published_on || "" });
     } else {
       const nextSortOrder = cards.reduce((highest, c) => Math.max(highest, c.sort_order ?? -1), -1) + 1;
       setFormData({
@@ -254,6 +254,7 @@ export default function PressEditor() {
         headline: "",
         author: "",
         link: "",
+        published_on: "",
         sort_order: nextSortOrder,
       });
     }
@@ -279,6 +280,7 @@ export default function PressEditor() {
       headline: formData.headline.trim(),
       author: formData.author?.trim() || null,
       link: normaliseLink(formData.link),
+      published_on: formData.published_on || null,
       sort_order: formData.sort_order ?? 0,
     };
 
@@ -432,7 +434,7 @@ export default function PressEditor() {
         <div>
           <h1 className="text-3xl font-semibold text-gray-900 sm:text-4xl">Press</h1>
           <p className="mt-1 text-base text-gray-500 sm:text-lg">
-            Add a card for each article: publication logo, headline, author and link. Drag cards to reorder them.
+            Add a card for each article: publication logo, headline, author, link and date. Drag cards to reorder them.
           </p>
         </div>
         <button
@@ -606,6 +608,30 @@ export default function PressEditor() {
                         className={inputClass}
                         placeholder="https://..."
                       />
+                    </div>
+
+                    {/* 5. Date */}
+                    <div>
+                      <label htmlFor="press-date" className="block text-sm font-medium text-gray-700">Date</label>
+                      <p className="mt-0.5 text-xs text-gray-500">Optional. Shown on the bottom right of the card.</p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <input
+                          id="press-date"
+                          type="date"
+                          value={formData.published_on || ""}
+                          onChange={(e) => setField("published_on", e.target.value)}
+                          className={`${inputClass} mt-0 max-w-xs`}
+                        />
+                        {formData.published_on ? (
+                          <button
+                            type="button"
+                            onClick={() => setField("published_on", "")}
+                            className="text-xs font-medium text-gray-500 hover:text-gray-800 hover:underline"
+                          >
+                            Clear
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
                   </form>
 
