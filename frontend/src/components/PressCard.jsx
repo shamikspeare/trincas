@@ -2,9 +2,9 @@ import { ArrowUpRight } from 'lucide-react';
 
 export const DEFAULT_LOGO_BG = '#ffffff';
 
-// Plain system font for the date, so the numbers read cleanly instead of
-// using the site's old-style serif figures.
-const DATE_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+// Plain system font for the small text (author, "Read article", date), so it
+// reads cleanly instead of using the site's old-style serif.
+const META_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;
@@ -88,14 +88,14 @@ export default function PressCard({ card, preview = false, className = '' }) {
           {card?.headline || 'Headline'}
         </h3>
         {card?.author && (
-          <p className="mt-2 text-[10px] uppercase tracking-wider text-gray-500 line-clamp-1 sm:mt-2 sm:text-xs">
+          <p className="mt-2 text-[10px] uppercase tracking-wider text-gray-500 line-clamp-1 sm:mt-2 sm:text-xs" style={{ fontFamily: META_FONT }}>
             {card.author}
           </p>
         )}
         {(card?.link || date) && (
           <div className="mt-auto flex items-end justify-between gap-3 pt-2">
             {card?.link && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-900 sm:text-sm">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-900 sm:text-sm" style={{ fontFamily: META_FONT }}>
                 <span className="underline decoration-gray-300 underline-offset-4 transition-colors group-hover:decoration-gray-900">
                   Read article
                 </span>
@@ -106,7 +106,7 @@ export default function PressCard({ card, preview = false, className = '' }) {
               <time
                 dateTime={card.published_on}
                 className="ml-auto flex shrink-0 flex-col items-end text-right leading-tight"
-                style={{ fontFamily: DATE_FONT }}
+                style={{ fontFamily: META_FONT }}
               >
                 <span className="text-[11px] font-medium text-gray-800 sm:text-sm">{date.label}</span>
                 {date.ago && <span className="text-[10px] text-gray-500 sm:text-xs">{date.ago}</span>}
