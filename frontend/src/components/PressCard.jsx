@@ -68,7 +68,7 @@ export default function PressCard({ card, preview = false, className = '' }) {
       <div
         className="relative z-10 flex h-24 shrink-0 sm:h-28 items-center justify-center overflow-hidden rounded-t-2xl px-[22%] py-4"
         // Soft black shadow cast below the logo panel to separate it from the body.
-        style={{ backgroundColor: bg, boxShadow: '0 4px 10px -3px rgba(0, 0, 0, 0.28)' }}
+        style={{ backgroundColor: bg, boxShadow: '0 2px 4px -2px rgba(0, 0, 0, 0.08)' }}
       >
         {card?.logo_url ? (
           <img
