@@ -35,7 +35,7 @@ function readStoredSettings() {
     return {
       header: withDefaults("header", stored.raw.header),
       footer: withDefaults("footer", stored.raw.footer),
-      raw: stored.raw,
+      raw: { landing: {}, ...stored.raw },
       loaded: true,
     };
   } catch {
@@ -66,7 +66,7 @@ export async function fetchSiteSettings({ force = false } = {}) {
       cache = {
         header: withDefaults("header", rows.header),
         footer: withDefaults("footer", rows.footer),
-        raw: { header: rows.header ?? {}, footer: rows.footer ?? {} },
+        raw: { header: rows.header ?? {}, footer: rows.footer ?? {}, landing: rows.landing ?? {} },
         loaded: true,
       };
       try {
@@ -103,7 +103,7 @@ export function useSiteSettings() {
   const [settings, setSettings] = useState(
     () =>
       cache ??
-      readStoredSettings() ?? { header: DEFAULT_HEADER, footer: DEFAULT_FOOTER, raw: { header: {}, footer: {} }, loaded: false },
+      readStoredSettings() ?? { header: DEFAULT_HEADER, footer: DEFAULT_FOOTER, raw: { header: {}, footer: {}, landing: {} }, loaded: false },
   );
 
   useEffect(() => {
