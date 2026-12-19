@@ -2,19 +2,20 @@ import { ArrowUpRight } from 'lucide-react';
 
 export const DEFAULT_LOGO_BG = '#ffffff';
 
-// How much of the logo colour shows at the top of the card body. Kept low so
-// the fade to white is gentle and dark logo colours still leave the headline
-// readable.
-const TINT_STRENGTH = 0.18;
-
-/** Blend a #rrggbb colour with white. amount = 1 keeps the colour, 0 is white. */
-function tintHex(hex, amount) {
+function hexToRgb(hex) {
   const match = /^#([0-9a-f]{6})$/i.exec(hex || '');
-  if (!match) return '#ffffff';
+  if (!match) return [255, 255, 255];
   const value = parseInt(match[1], 16);
-  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-  const mixed = channels.map((c) => Math.round(255 - (255 - c) * amount));
-  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** True when white text reads better than dark text on this colour. */
+function isDark([r, g, b]) {
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) < 0.35;
 }
 
 /** Format a yyyy-mm-dd date as "12 Mar 2025" without timezone drift. */
@@ -35,7 +36,16 @@ export default function PressCard({ card, preview = false, className = '' }) {
   const bg = card?.logo_bg_color || DEFAULT_LOGO_BG;
   const hasLink = Boolean(card?.link) && !preview;
   const dateLabel = formatPressDate(card?.published_on);
-  const bodyGradient = `linear-gradient(to bottom, ${tintHex(bg, TINT_STRENGTH)} 0%, #ffffff 100%)`;
+  const rgb = hexToRgb(bg);
+  // Same colour as the logo panel, fading evenly from full opacity under the
+  // logo to fully transparent at the bottom of the card.
+  const bodyGradient = `linear-gradient(to bottom, rgba(${rgb.join(', ')}, 1) 0%, rgba(${rgb.join(', ')}, 0) 100%)`;
+  // On dark colours the headline and author sit on the darker top half, so
+  // they switch to white. The bottom row sits where the fade is near clear,
+  // so it stays dark.
+  const darkTop = isDark(rgb);
+  // A soft shadow keeps white text crisp where the fade gets lighter.
+  const lightTextStyle = darkTop ? { textShadow: '0 1px 3px rgba(0, 0, 0, 0.45)' } : undefined;
   const Wrapper = hasLink ? 'a' : 'div';
   const wrapperProps = hasLink
     ? { href: card.link, target: '_blank', rel: 'noopener noreferrer' }
@@ -67,11 +77,11 @@ export default function PressCard({ card, preview = false, className = '' }) {
         className="flex flex-1 flex-col rounded-b-2xl p-3 sm:p-5 lg:p-7"
         style={{ backgroundImage: bodyGradient }}
       >
-        <h3 className="font-serif text-base font-bold leading-tight text-gray-900 sm:text-2xl lg:text-3xl">
+        <h3 className={`font-serif text-base font-bold leading-tight ${darkTop ? 'text-white' : 'text-gray-900'} sm:text-2xl lg:text-3xl`} style={lightTextStyle}>
           {card?.headline || 'Headline'}
         </h3>
         {card?.author && (
-          <p className="mt-2 text-[10px] uppercase tracking-wider text-gray-600 line-clamp-1 sm:mt-2 sm:text-xs">
+          <p className={`mt-2 text-[10px] uppercase tracking-wider line-clamp-1 sm:mt-2 sm:text-xs ${darkTop ? 'text-white' : 'text-gray-600'}`} style={lightTextStyle}>
             {card.author}
           </p>
         )}
