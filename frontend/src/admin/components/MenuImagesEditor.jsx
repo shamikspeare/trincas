@@ -5,10 +5,13 @@ import ImageProcessingModal from "./ImageProcessingModal";
 import ImageUploadSummaryMessage from "./ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
 
-// Menu pages live in the existing "food" bucket, under menu/<cuisine slug>/.
+// Menu pages live in the "page-content" bucket (same as the landing page
+// buttons), under menu/<cuisine slug>/. The "food" bucket only lets anonymous
+// users insert, so signed-in admins hit an RLS error there. Older menu URLs
+// that still point at "food" keep working; they are just never deleted from here.
 // The ordered list of public URLs is stored in food_pages.menu_images, which
 // the public cuisine page already reads (first image = menu cover).
-const BUCKET = "food";
+const BUCKET = "page-content";
 const MENU_FOLDER = "menu";
 
 // Menus are mostly text, so keep a higher resolution and quality than the
