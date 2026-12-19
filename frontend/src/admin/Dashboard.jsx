@@ -14,10 +14,20 @@ import {
   Eye,
   Clock,
   PanelsTopLeft,
+  LayoutGrid,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 
 const sections = [
+  {
+    title: "Landing Page",
+    description: "Change the home page image buttons and their headings",
+    icon: LayoutGrid,
+    href: "/admin/landing",
+    from: "from-orange-100",
+    to: "to-amber-50",
+    iconColor: "text-orange-700",
+  },
   {
     title: "Dining",
     description: "Manage dining experience, ambiance, and related content",

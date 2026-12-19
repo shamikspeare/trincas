@@ -2,20 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 
-import diningImg from '../../assets/dining.webp';
-import foodImg from '../../assets/food.webp';
-import musicImg from '../../assets/music.webp';
-import historyImg from '../../assets/history.webp';
-import pressImg from '../../assets/home-press.webp';
 import Footer from '../Footer';
-
-const frames = [
-  { img: diningImg, heading: 'Dining Spaces', link: '/dining' },
-  { img: foodImg, heading: 'Food & Beverages', link: '/food' },
-  { img: musicImg, heading: 'Music', link: '/music' },
-  { img: historyImg, heading: 'All The Performers Ever', link: '/history' },
-  { img: pressImg, heading: 'Press', link: '/press' },
-];
+import { useSiteSettings } from '../../lib/siteSettings';
+import { mergeLandingButtons } from '../../lib/landingButtons';
 
 /* Small ornamental divider below headings */
 const OrnamentalDivider = () => (
@@ -45,7 +34,7 @@ const cardVariants = {
   })
 };
 
-const FrameCard = ({ img, heading, index, link }) => (
+const FrameCard = ({ img, heading, index, link, ready }) => (
   <motion.section
     className="w-full"
     custom={index}
@@ -53,19 +42,26 @@ const FrameCard = ({ img, heading, index, link }) => (
     animate="visible"
     variants={cardVariants}
   >
-    <Link 
-      to={link} 
-      className="mx-auto flex flex-col items-center hover:opacity-90 transition-opacity" 
+    <Link
+      to={link}
+      className="mx-auto flex flex-col items-center hover:opacity-90 transition-opacity"
       style={{ maxWidth: 600, padding: index === 0 ? '1.5rem 1.25rem' : '0.25rem 1.25rem 1.5rem 1.25rem' }}
     >
-      <div className="w-full max-w-130">
-        <img
-          src={img}
-          alt={heading}
-          className="w-full h-auto block rounded-3xl"
-          loading="lazy"
-          decoding="async"
-        />
+      {/* Fixed 4:3 box: CMS images are cropped to 4:3 and covered, so the box never changes size. */}
+      <div
+        className={`aspect-[4/3] w-full max-w-130 overflow-hidden rounded-3xl ${
+          ready && !img ? 'bg-[#767e90]' : 'bg-gray-100'
+        }`}
+      >
+        {ready && img ? (
+          <img
+            src={img}
+            alt={heading}
+            className="block h-full w-full object-cover"
+            loading={index < 2 ? 'eager' : 'lazy'}
+            decoding="async"
+          />
+        ) : null}
       </div>
 
       <h2
@@ -83,52 +79,17 @@ const FrameCard = ({ img, heading, index, link }) => (
   </motion.section>
 );
 
-const BookCard = ({ index }) => (
-  <motion.section
-    className="w-full"
-    custom={index}
-    initial="hidden"
-    animate="visible"
-    variants={cardVariants}
-  >
-    <Link
-      to="/book"
-      className="mx-auto flex flex-col items-center transition-opacity hover:opacity-90"
-      style={{ maxWidth: 600, padding: '0.25rem 1.25rem 1.5rem 1.25rem' }}
-    >
-      <div
-        className="aspect-[4/3] w-full max-w-130 rounded-3xl bg-[#767e90]"
-        aria-hidden="true"
-      />
-
-      <h2
-        className="mt-3 text-center text-black font-medium tracking-[0.02em] sm:mt-4"
-        style={{
-          fontFamily: "'Cormorant Garamond', serif",
-          fontSize: 'clamp(2rem, 5vw, 3rem)',
-        }}
-      >
-        Book &amp; Blog
-      </h2>
-
-      <OrnamentalDivider />
-    </Link>
-  </motion.section>
-);
-
 const Home = () => {
+  const { raw, loaded } = useSiteSettings();
+  const buttons = mergeLandingButtons(raw.landing);
+
   return (
     <>
       <main className="w-full bg-white pt-12">
         <div className="w-full flex flex-col">
-          {frames.map((frame, index) => (
-            <FrameCard
-              key={frame.heading}
-              index={index}
-              {...frame}
-            />
+          {buttons.map((button, index) => (
+            <FrameCard key={button.id} index={index} ready={loaded} {...button} />
           ))}
-          <BookCard index={frames.length} />
         </div>
       </main>
       <Footer />
