@@ -148,21 +148,23 @@ export default function ImageProcessingModal({ open, file, aspect = null, output
       height = newH;
     }
 
-    // lock aspect if a ratio is selected
-    if (selectedAspect && (h.length === 2)) { // corner handles
-      // use width as source of truth for aspect ratio
-      const naturalW = dimensions?.width || 1;
-      const naturalH = dimensions?.height || 1;
-      const imageAspect = naturalW / naturalH;
-      // crop coords are relative to image, so ratio in crop-space needs adjusting for stage distortion
-      const aspectInCropSpace = selectedAspect / imageAspect;
-      if (h.includes("e") || h.includes("w")) {
-        height = clamp(width / aspectInCropSpace, MIN_CROP_SIZE, 1 - y);
-        if (h.includes("n")) y = sc.y + sc.height - height;
+    // lock aspect if a ratio is selected (corners and edges)
+    if (selectedAspect && dimensions) {
+      // crop coords are fractions of the image, so convert the pixel ratio into crop-space
+      const k = selectedAspect / (dimensions.width / dimensions.height);
+      const horizontalDriver = h.includes("e") || h.includes("w");
+      // room available for the derived side, measured from the anchored edge
+      const maxW = h.includes("w") ? sc.x + sc.width : h.includes("e") ? 1 - sc.x : Math.min(1, 1 - sc.x);
+      const maxH = h.includes("n") ? sc.y + sc.height : h.includes("s") ? 1 - sc.y : Math.min(1, 1 - sc.y);
+      if (horizontalDriver) {
+        width = Math.min(width, maxH * k);
+        height = width / k;
       } else {
-        width = clamp(height * aspectInCropSpace, MIN_CROP_SIZE, 1 - x);
-        if (h.includes("w")) x = sc.x + sc.width - width;
+        height = Math.min(height, maxW / k);
+        width = height * k;
       }
+      if (h.includes("w")) x = sc.x + sc.width - width;
+      if (h.includes("n")) y = sc.y + sc.height - height;
     }
 
     setCrop({ x, y, width, height });
@@ -231,12 +233,13 @@ export default function ImageProcessingModal({ open, file, aspect = null, output
 
             {/* Stage */}
             <div
-              ref={stageRef}
               className="relative flex max-h-[420px] w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-900 select-none"
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerLeave={onPointerUp}
             >
+              {/* Box sized exactly to the displayed image, so crop percentages map to the image, not the stage */}
+              <div ref={stageRef} className="relative" style={{ lineHeight: 0, maxWidth: "100%" }}>
               {src && (
                 <img
                   src={src}
@@ -247,7 +250,7 @@ export default function ImageProcessingModal({ open, file, aspect = null, output
                     setDimensions(next);
                     setCrop(centeredCrop(next.width, next.height, selectedAspect));
                   }}
-                  style={{ maxHeight: 420, display: "block", pointerEvents: "none", userSelect: "none" }}
+                  style={{ maxHeight: 420, maxWidth: "100%", display: "block", pointerEvents: "none", userSelect: "none" }}
                 />
               )}
 
@@ -286,6 +289,7 @@ export default function ImageProcessingModal({ open, file, aspect = null, output
                   </div>
                 </>
               )}
+              </div>
             </div>
 
             {/* Footer */}
