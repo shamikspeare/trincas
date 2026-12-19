@@ -18,12 +18,34 @@ function isDark([r, g, b]) {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) < 0.35;
 }
 
-/** Format a yyyy-mm-dd date as "12 Mar 2025" without timezone drift. */
+// Plain system font for the date, so the numbers read cleanly instead of
+// using the site's old-style serif figures.
+const DATE_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Format a yyyy-mm-dd date as "12 Mar 2025" plus "283 days ago", without
+ * timezone drift. Days are counted against the visitor's local today.
+ */
 export function formatPressDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
   if (!match) return null;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const label = new Date(Date.UTC(year, month, day)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const now = new Date();
+  const days = Math.round(
+    (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(year, month, day)) / DAY_MS
+  );
+  let ago = null;
+  if (days === 0) ago = 'Today';
+  else if (days === 1) ago = '1 day ago';
+  else if (days > 1) ago = `${days.toLocaleString('en-GB')} days ago`;
+  return { label, ago };
 }
 
 /**
@@ -35,7 +57,7 @@ export function formatPressDate(value) {
 export default function PressCard({ card, preview = false, className = '' }) {
   const bg = card?.logo_bg_color || DEFAULT_LOGO_BG;
   const hasLink = Boolean(card?.link) && !preview;
-  const dateLabel = formatPressDate(card?.published_on);
+  const date = formatPressDate(card?.published_on);
   const rgb = hexToRgb(bg);
   // Same colour as the logo panel, fading evenly from full opacity under the
   // logo to fully transparent at the bottom of the card.
@@ -85,7 +107,7 @@ export default function PressCard({ card, preview = false, className = '' }) {
             {card.author}
           </p>
         )}
-        {(card?.link || dateLabel) && (
+        {(card?.link || date) && (
           <div className="mt-auto flex items-end justify-between gap-3 pt-2">
             {card?.link && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-900 sm:text-sm">
@@ -95,12 +117,14 @@ export default function PressCard({ card, preview = false, className = '' }) {
                 <ArrowUpRight className="h-3 w-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:h-4 sm:w-4" aria-hidden="true" />
               </span>
             )}
-            {dateLabel && (
+            {date && (
               <time
                 dateTime={card.published_on}
-                className="ml-auto shrink-0 text-[10px] uppercase tracking-wider text-gray-500 sm:text-xs"
+                className="ml-auto flex shrink-0 flex-col items-end text-right leading-tight"
+                style={{ fontFamily: DATE_FONT }}
               >
-                {dateLabel}
+                <span className="text-[11px] font-medium text-gray-800 sm:text-sm">{date.label}</span>
+                {date.ago && <span className="text-[10px] text-gray-500 sm:text-xs">{date.ago}</span>}
               </time>
             )}
           </div>
