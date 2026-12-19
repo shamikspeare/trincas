@@ -7,6 +7,23 @@ export const DEFAULT_LOGO_BG = '#ffffff';
 const DATE_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+
+/**
+ * Up to 31 days: "N days ago". Beyond that, whole calendar months
+ * ("1 month ago" .. "11 months ago"), then whole years ("1 year ago", ...).
+ */
+function timeAgo(days, now, year, month, day) {
+  if (days < 0) return null;
+  if (days === 0) return 'Today';
+  if (days <= 31) return plural(days, 'day');
+  let months = (now.getFullYear() - year) * 12 + (now.getMonth() - month);
+  if (now.getDate() < day) months -= 1;
+  months = Math.max(months, 1);
+  if (months < 12) return plural(months, 'month');
+  return plural(Math.floor(months / 12), 'year');
+}
+
 /**
  * Format a yyyy-mm-dd date as "12 Mar 2025" plus "283 days ago", without
  * timezone drift. Days are counted against the visitor's local today.
@@ -25,11 +42,7 @@ export function formatPressDate(value) {
   const days = Math.round(
     (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(year, month, day)) / DAY_MS
   );
-  let ago = null;
-  if (days === 0) ago = 'Today';
-  else if (days === 1) ago = '1 day ago';
-  else if (days > 1) ago = `${days.toLocaleString('en-GB')} days ago`;
-  return { label, ago };
+  return { label, ago: timeAgo(days, now, year, month, day) };
 }
 
 /**
