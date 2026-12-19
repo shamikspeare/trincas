@@ -66,8 +66,9 @@ export default function PressCard({ card, preview = false, className = '' }) {
       className={`group relative flex flex-col rounded-2xl bg-white shadow-sm ring-1 ring-gray-200/70 ${hasLink ? 'cursor-pointer' : ''} ${className}`}
     >
       <div
-        className="relative flex h-24 shrink-0 sm:h-28 items-center justify-center overflow-hidden rounded-t-2xl px-[22%] py-4"
-        style={{ backgroundColor: bg }}
+        className="relative z-10 flex h-24 shrink-0 sm:h-28 items-center justify-center overflow-hidden rounded-t-2xl px-[22%] py-4"
+        // Soft black shadow cast below the logo panel to separate it from the body.
+        style={{ backgroundColor: bg, boxShadow: '0 4px 10px -3px rgba(0, 0, 0, 0.28)' }}
       >
         {card?.logo_url ? (
           <img
