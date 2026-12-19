@@ -5,11 +5,13 @@ import PageLayoutEditor from "../components/PageLayoutEditor";
 import {
   MUSIC_SCHEDULE_PAGE_KEY,
   MUSIC_TAVERN_SCHEDULE_PAGE_KEY,
+  MUSIC_LEGACY_PAGE_KEY,
 } from "../../lib/pageLayouts";
 
 const MUSIC_PAGES = [
-  { key: MUSIC_SCHEDULE_PAGE_KEY, title: "Music at Trincas", desc: "Manage the hero image, timeline cards and reels for Music at Trincas." },
-  { key: MUSIC_TAVERN_SCHEDULE_PAGE_KEY, title: "Music at Tavern", desc: "Manage the hero image, timeline cards and reels for Music at Tavern." },
+  { key: MUSIC_SCHEDULE_PAGE_KEY, title: "Music at Trincas", desc: "Manage the hero image, page text, timeline cards and reels for Music at Trincas." },
+  { key: MUSIC_TAVERN_SCHEDULE_PAGE_KEY, title: "Music at Tavern", desc: "Manage the hero image, page text, timeline cards and reels for Music at Tavern." },
+  { key: MUSIC_LEGACY_PAGE_KEY, title: "Music Legacy", desc: "Manage the page text for Music Legacy.", textOnly: true },
 ];
 
 function Toast({ toast }) {
@@ -46,7 +48,7 @@ export default function MusicEditor() {
     <div className="min-h-screen bg-gray-50 px-10 py-8">
       <AnimatePresence>{toast ? <Toast toast={toast} /> : null}</AnimatePresence>
       <h1 className="text-3xl font-semibold text-gray-900 sm:text-4xl">Music Pages</h1>
-      <p className="mt-1 text-base text-gray-500 sm:text-lg">Manage hero images, timeline cards and reels.</p>
+      <p className="mt-1 text-base text-gray-500 sm:text-lg">Manage hero images, page text, timeline cards and reels.</p>
       
       <div className="mt-6 flex flex-wrap gap-2">
         {MUSIC_PAGES.map((page) => (
@@ -69,6 +71,7 @@ export default function MusicEditor() {
         <h2 className="mb-2 text-xl font-medium text-gray-900">{activePage.title}</h2>
         <p className="mb-6 text-sm text-gray-500">{activePage.desc}</p>
         <PageLayoutEditor
+          key={activePage.key}
           pageKey={activePage.key}
           title={activePage.title}
           notify={notify}
@@ -83,6 +86,14 @@ export default function MusicEditor() {
           addImageCardLabel="Add timeline card"
           imageCardNameLabel="Timeline title"
           imageCardNamePlaceholder="Enter an optional timeline title"
+          textOnly={Boolean(activePage.textOnly)}
+          showPageText
+          pageTextTitle="Page text"
+          pageTextHelpText={
+            activePage.textOnly
+              ? "Shown on the public page below the Music Legacy heading."
+              : "Shown on the public page between the hero image and the timeline cards."
+          }
         />
       </div>
     </div>

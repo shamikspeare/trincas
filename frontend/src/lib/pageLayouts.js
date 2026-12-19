@@ -5,6 +5,7 @@ export const getHistoryPageKey = (year) => `history:${year}`;
 export const MUSIC_PAGE_KEY = "music";
 export const MUSIC_SCHEDULE_PAGE_KEY = "music-schedule";
 export const MUSIC_TAVERN_SCHEDULE_PAGE_KEY = "music-tavern-schedule";
+export const MUSIC_LEGACY_PAGE_KEY = "music-legacy";
 export const BOOK_PAGE_KEY = "book";
 
 function getFoodSlugFromPageKey(pageKey) {

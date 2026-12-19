@@ -54,7 +54,10 @@ const MusicSchedule = () => {
     );
   }
 
-  const heroLayout = { lead_image_url: data?.layout?.lead_image_url || null };
+  const heroLayout = {
+    lead_image_url: data?.layout?.lead_image_url || null,
+    body: data?.layout?.body || null,
+  };
 
   return (
     <main className="w-full min-h-screen bg-white flex flex-col justify-between text-gray-900">
