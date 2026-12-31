@@ -151,7 +151,10 @@ export default function ImageProcessingModal({ open, file, aspect = null, initia
     setSelectedAspect(aspect);
     pointers.current.clear();
     resizing.current = null;
-    return () => URL.revokeObjectURL(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+      setSrc(""); // otherwise the next open briefly loads the revoked URL
+    };
   }, [open, file, aspect]);
 
   useEffect(() => {

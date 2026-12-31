@@ -643,12 +643,15 @@ function RoomEditorSection({ room, notify }) {
       } else {
         const { data: existing, error: fetchError } = await supabase
           .from("dining_page_sections")
-          .select("id")
+          .select("display_order")
           .eq("page_slug", room.slug)
-          .order("display_order", { ascending: true });
+          .order("display_order", { ascending: false })
+          .limit(1);
         if (fetchError) throw fetchError;
 
-        const newOrder = (existing?.length || 0);
+        // Use highest + 1, not the row count: deleting a section leaves a gap,
+        // so the count can already be taken and the insert fails with HTTP 409.
+        const newOrder = (existing?.[0]?.display_order ?? -1) + 1;
         const { error: insertError } = await supabase.from("dining_page_sections").insert([
           {
             page_slug: room.slug,
