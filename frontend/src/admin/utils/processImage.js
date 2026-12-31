@@ -62,10 +62,6 @@ export function validateImage(file) {
   if (file.size > 100 * 1024 * 1024) throw new Error("Image must be 100 MB or smaller");
 }
 
-function clamp(value, min, max) {
-  return Math.min(Math.max(value, min), max);
-}
-
 /**
  * Process an image entirely in the browser using Canvas API.
  * Handles: crop → resize → convert to WebP.
@@ -85,17 +81,14 @@ function processInBrowser(file, options = {}) {
 
       let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
 
-      // Apply crop (normalised 0–1 values)
+      // Apply crop (fractions of the image). It may reach past the image edges when
+      // the admin zoomed out; that area stays transparent.
       if (options.crop) {
-        const crop = options.crop;
-        const cx = clamp(Number(crop.x) || 0, 0, 1);
-        const cy = clamp(Number(crop.y) || 0, 0, 1);
-        const cw = clamp(Number(crop.width) || 1, 0, 1 - cx);
-        const ch = clamp(Number(crop.height) || 1, 0, 1 - cy);
-        sx = Math.floor(cx * img.naturalWidth);
-        sy = Math.floor(cy * img.naturalHeight);
-        sw = Math.max(1, Math.floor(cw * img.naturalWidth));
-        sh = Math.max(1, Math.floor(ch * img.naturalHeight));
+        const { x, y, width, height } = options.crop;
+        sx = Math.round(x * img.naturalWidth);
+        sy = Math.round(y * img.naturalHeight);
+        sw = Math.max(1, Math.round(width * img.naturalWidth));
+        sh = Math.max(1, Math.round(height * img.naturalHeight));
       }
 
       // Resize to fit within maxWidth × maxHeight (without enlargement)
@@ -111,7 +104,10 @@ function processInBrowser(file, options = {}) {
       canvas.width = dw;
       canvas.height = dh;
       const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+      ctx.imageSmoothingQuality = "high";
+      const scaleX = dw / sw;
+      const scaleY = dh / sh;
+      ctx.drawImage(img, -sx * scaleX, -sy * scaleY, img.naturalWidth * scaleX, img.naturalHeight * scaleY);
 
       canvas.toBlob(
         (blob) => {
@@ -138,7 +134,8 @@ function processInBrowser(file, options = {}) {
 }
 
 export async function processImage(file, options = {}) {
-  validateImage(file);
+  // Reopened CMS images are WebP and were validated when first uploaded.
+  if (!file?.isSavedImage) validateImage(file);
   const original = await buildImageStats(file);
 
   const processed = await processInBrowser(file, options);

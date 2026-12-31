@@ -28,6 +28,7 @@ import {
   processImage,
   validateImage,
 } from "../utils/processImage";
+import { openSavedImage, storeImageSource, storedImagePaths, withCropTag } from "../utils/savedImages";
 
 const BUCKET = "page-content";
 
@@ -42,7 +43,7 @@ function createObjectPath() {
 
 async function uploadBookImage(file, options = {}) {
   const processedFile = await processImage(file, options);
-  const path = createObjectPath();
+  const path = withCropTag(createObjectPath(), options.crop);
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(path, processedFile, {
@@ -56,6 +57,7 @@ async function uploadBookImage(file, options = {}) {
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
   if (!data?.publicUrl) throw new Error("Could not resolve the uploaded image URL");
 
+  await storeImageSource(supabase.storage.from(BUCKET), path, file);
   return { publicUrl: data.publicUrl, summary: getImageProcessingSummary(processedFile) };
 }
 
@@ -79,7 +81,7 @@ async function removeBookImage(url) {
   const path = getBookObjectPath(url);
   if (!path) return;
 
-  const { error } = await supabase.storage.from(BUCKET).remove([path]);
+  const { error } = await supabase.storage.from(BUCKET).remove(storedImagePaths(path));
   if (error) throw error;
 }
 
@@ -184,7 +186,7 @@ function TextPreviewCard({ section, busy, onDelete, onEdit }) {
   );
 }
 
-function ImagePreviewCard({ section, busy, onDelete, onReplace, onSaveDescription }) {
+function ImagePreviewCard({ section, busy, onDelete, onEdit, onReplace, onSaveDescription }) {
   const [description, setDescription] = useState(section.alt_text || "");
   const [savingDescription, setSavingDescription] = useState(false);
 
@@ -232,7 +234,19 @@ function ImagePreviewCard({ section, busy, onDelete, onReplace, onSaveDescriptio
             {savingDescription ? <Loader2 className="mt-1 h-4 w-4 animate-spin text-gray-400" /> : null}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div className="flex shrink-0 flex-col items-end transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+          {section.image_url ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={busy}
+              className="mb-1 p-1 text-gray-500 transition hover:text-indigo-600 disabled:opacity-50"
+              title="Edit image"
+              aria-label="Edit image"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onReplace}
@@ -313,6 +327,7 @@ function SectionReorderItem({
               section={section}
               busy={imageBusy}
               onDelete={onDelete}
+              onEdit={onEdit}
               onReplace={onReplace}
               onSaveDescription={onSaveDescription}
             />
@@ -334,6 +349,7 @@ export default function BookSectionsEditor({ notify }) {
   const [textBusy, setTextBusy] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [cropFile, setCropFile] = useState(null);
+  const [savedCrop, setSavedCrop] = useState(null);
   const [imageTargetId, setImageTargetId] = useState(null);
   const fileInputRef = useRef(null);
 
@@ -429,9 +445,24 @@ export default function BookSectionsEditor({ notify }) {
 
     try {
       validateImage(file);
+      setSavedCrop(null);
       setCropFile(file);
     } catch (error) {
       notify("error", error.message);
+    }
+  }
+
+  async function editImage(section) {
+    setImageBusy(true);
+    try {
+      const { file, crop } = await openSavedImage(section.image_url);
+      setImageTargetId(section.id);
+      setSavedCrop(crop);
+      setCropFile(file);
+    } catch (error) {
+      notify("error", error.message);
+    } finally {
+      setImageBusy(false);
     }
   }
 
@@ -455,13 +486,13 @@ export default function BookSectionsEditor({ notify }) {
         const existing = sectionsRef.current.find((section) => section.id === imageTargetId);
         await updateBookSection(imageTargetId, { image_url: publicUrl });
         databaseSaved = true;
-        savedMessage = <ImageUploadSummaryMessage title="Image replaced" summary={summary} />;
+        savedMessage = <ImageUploadSummaryMessage title="Image updated" summary={summary} />;
 
         if (existing?.image_url) {
           try {
             await removeBookImage(existing.image_url);
           } catch {
-            savedMessage = "Image replaced. The old file could not be removed from storage.";
+            savedMessage = "Image updated. The old file could not be removed from storage.";
           }
         }
       } else {
@@ -605,6 +636,7 @@ export default function BookSectionsEditor({ notify }) {
         <ImageProcessingModal
           open={Boolean(cropFile)}
           file={cropFile}
+          initialCrop={savedCrop}
           onCancel={closeImageProcessor}
           onSave={saveProcessedImage}
         />
@@ -646,6 +678,10 @@ export default function BookSectionsEditor({ notify }) {
                     )}
                     onDragEnd={persistOrder}
                     onEdit={() => {
+                      if (section.section_type === "image") {
+                        editImage(section);
+                        return;
+                      }
                       setEditingTextId(section.id);
                       setDraftText(null);
                     }}

@@ -4,6 +4,7 @@ import { supabase } from "../../lib/supabase";
 import ImageProcessingModal from "./ImageProcessingModal";
 import ImageUploadSummaryMessage from "./ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { openSavedImage, storeImageSource, storedImagePaths, withCropTag } from "../utils/savedImages";
 
 // Menu pages live in the "page-content" bucket (same as the landing page
 // buttons), under menu/<cuisine slug>/. The "food" bucket only lets anonymous
@@ -35,20 +36,21 @@ async function uploadMenuImage(file, slug, options) {
   const processed = await processImage(file, options);
   const summary = getImageProcessingSummary(processed);
   const id = crypto.randomUUID?.() || Math.random().toString(36).slice(2);
-  const path = `${MENU_FOLDER}/${slug}/${id}.webp`;
+  const path = withCropTag(`${MENU_FOLDER}/${slug}/${id}.webp`, options.crop);
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(path, processed, { upsert: false, cacheControl: "3600", contentType: "image/webp" });
   if (error) throw error;
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
   if (!data?.publicUrl) throw new Error("Could not create an image URL");
+  await storeImageSource(supabase.storage.from(BUCKET), path, file);
   return { publicUrl: data.publicUrl, path, summary };
 }
 
 // Best effort: a leftover file in storage is harmless, so a failed cleanup
 // should never block the CMS change that the admin already saved.
 async function removeStoredImages(urls) {
-  const paths = urls.map(storagePathFromPublicUrl).filter(Boolean);
+  const paths = urls.map(storagePathFromPublicUrl).filter(Boolean).flatMap(storedImagePaths);
   if (!paths.length) return;
   const { error } = await supabase.storage.from(BUCKET).remove(paths);
   if (error) console.warn("[Menu images] Could not delete old files:", error);
@@ -61,7 +63,7 @@ function moveItem(items, from, to) {
   return next;
 }
 
-function MenuPageSlot({ src, label, busy, onSelect, onRemove }) {
+function MenuPageSlot({ src, label, busy, onSelect, onEdit, onRemove }) {
   const inputRef = useRef(null);
   return (
     <div className="group relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-gray-100">
@@ -79,7 +81,7 @@ function MenuPageSlot({ src, label, busy, onSelect, onRemove }) {
         </div>
       ) : (
         <div
-          className={`absolute inset-0 flex items-center justify-center gap-2 transition-opacity sm:group-focus-within:bg-black/40 sm:group-focus-within:opacity-100 sm:group-hover:bg-black/40 sm:group-hover:opacity-100 ${
+          className={`absolute inset-0 flex flex-wrap content-center items-center justify-center gap-2 transition-opacity sm:group-focus-within:bg-black/40 sm:group-focus-within:opacity-100 sm:group-hover:bg-black/40 sm:group-hover:opacity-100 ${
             src ? "bg-black/25 opacity-100 sm:bg-transparent sm:opacity-0" : "opacity-100"
           }`}
         >
@@ -90,6 +92,15 @@ function MenuPageSlot({ src, label, busy, onSelect, onRemove }) {
           >
             {src ? "Replace" : "Upload"}
           </button>
+          {src && onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-gray-800 shadow"
+            >
+              Edit
+            </button>
+          ) : null}
           {src ? (
             <button
               type="button"
@@ -121,7 +132,7 @@ export default function MenuImagesEditor({ slug, cuisineName, notify }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyIndex, setBusyIndex] = useState(null); // index being changed, or "add"
-  const [cropTarget, setCropTarget] = useState(null); // { file, index | null }
+  const [cropTarget, setCropTarget] = useState(null); // { file, crop, index | null }
   const [dragIndex, setDragIndex] = useState(null);
   const busy = busyIndex !== null;
 
@@ -174,6 +185,17 @@ export default function MenuImagesEditor({ slug, cuisineName, notify }) {
     }
   }
 
+  async function editSaved(index) {
+    setBusyIndex(index);
+    try {
+      setCropTarget({ ...(await openSavedImage(images[index])), index });
+    } catch (err) {
+      notify?.("error", err.message);
+    } finally {
+      setBusyIndex(null);
+    }
+  }
+
   async function saveProcessedImage(options) {
     if (!cropTarget) return;
     const { file, index } = cropTarget;
@@ -191,12 +213,12 @@ export default function MenuImagesEditor({ slug, cuisineName, notify }) {
       notify?.(
         "success",
         <ImageUploadSummaryMessage
-          title={index === null ? `${cuisineName} menu page added` : `${cuisineName} menu page replaced`}
+          title={index === null ? `${cuisineName} menu page added` : `${cuisineName} menu page updated`}
           summary={uploaded.summary}
         />
       );
     } catch (err) {
-      if (uploaded?.path) await supabase.storage.from(BUCKET).remove([uploaded.path]);
+      if (uploaded?.path) await supabase.storage.from(BUCKET).remove(storedImagePaths(uploaded.path));
       notify?.("error", err.message || "Failed to save menu image");
     } finally {
       setBusyIndex(null);
@@ -303,6 +325,7 @@ export default function MenuImagesEditor({ slug, cuisineName, notify }) {
                 label="Menu page"
                 busy={busyIndex === index}
                 onSelect={(file) => openCrop(file, index)}
+                onEdit={() => editSaved(index)}
                 onRemove={() => removeImage(index)}
               />
             </div>
@@ -325,6 +348,7 @@ export default function MenuImagesEditor({ slug, cuisineName, notify }) {
       <ImageProcessingModal
         open={Boolean(cropTarget)}
         file={cropTarget?.file}
+        initialCrop={cropTarget?.crop}
         outputOptions={MENU_OUTPUT_OPTIONS}
         onCancel={() => setCropTarget(null)}
         onSave={saveProcessedImage}

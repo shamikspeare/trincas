@@ -18,6 +18,7 @@ import { supabase } from "../../lib/supabase";
 import { sanitizeHtml } from "../../lib/sanitize";
 import ImageUploadSummaryMessage from "../components/ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { openSavedImage, storeImageSource, withCropTag } from "../utils/savedImages";
 import {
   fetchPageSections,
   updateSection,
@@ -28,6 +29,8 @@ import ImageProcessingModal from "../components/ImageProcessingModal";
 import RichTextEditor from "../components/RichTextEditor";
 
 const BUCKET = "dining";
+// The /dining page shows room thumbnails in 16:10 boxes.
+const THUMBNAIL_ASPECT = 16 / 10;
 
 // Fixed rooms — rows already exist in `dining`, no add/rename/delete from here.
 const ROOMS = [
@@ -45,7 +48,7 @@ function tempId() {
 async function uploadImage(file, roomSlug, options = {}) {
   const processedFile = await processImage(file, options);
   const summary = getImageProcessingSummary(processedFile);
-  const path = `public/${roomSlug}/${tempId()}.webp`;
+  const path = withCropTag(`public/${roomSlug}/${tempId()}.webp`, options.crop);
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
     .upload(path, processedFile, { upsert: true, cacheControl: "3600", contentType: "image/webp" });
@@ -53,6 +56,7 @@ async function uploadImage(file, roomSlug, options = {}) {
 
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
   if (!data?.publicUrl) throw new Error("Could not resolve public URL for uploaded image");
+  await storeImageSource(supabase.storage.from(BUCKET), path, file);
   return { publicUrl: data.publicUrl, summary };
 }
 
@@ -78,7 +82,7 @@ function Toast({ toast }) {
 }
 
 /* ---------- Image slot (preview / replace / remove) ---------- */
-function ImageSlot({ src, onReplace, onRemove, busy, ratio = "aspect-[16/10]", label = "Upload image" }) {
+function ImageSlot({ src, onReplace, onEdit, onRemove, busy, ratio = "aspect-[16/10]", label = "Upload image" }) {
   const inputRef = useRef(null);
   return (
     <div className={`group relative ${ratio} w-full overflow-hidden rounded-xl bg-gray-100`}>
@@ -96,7 +100,9 @@ function ImageSlot({ src, onReplace, onRemove, busy, ratio = "aspect-[16/10]", l
           <Loader2 className="h-5 w-5 animate-spin text-white" />
         </div>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center gap-2 opacity-0 transition-opacity group-hover:bg-black/40 group-hover:opacity-100">
+        <div className={`absolute inset-0 flex items-center justify-center gap-2 transition-opacity sm:group-focus-within:bg-black/40 sm:group-focus-within:opacity-100 sm:group-hover:bg-black/40 sm:group-hover:opacity-100 ${
+            src ? "bg-black/25 opacity-100 sm:bg-transparent sm:opacity-0" : "opacity-100"
+          }`}>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
@@ -104,6 +110,15 @@ function ImageSlot({ src, onReplace, onRemove, busy, ratio = "aspect-[16/10]", l
           >
             {src ? "Replace" : "Upload"}
           </button>
+          {src && onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-gray-800 shadow"
+            >
+              Edit
+            </button>
+          ) : null}
           {src ? (
             <button
               type="button"
@@ -135,20 +150,34 @@ function ImageSlot({ src, onReplace, onRemove, busy, ratio = "aspect-[16/10]", l
    Section 1 — Dining Thumbnail Images
    ========================================================= */
 function DiningThumbnailCard({ room, notify, onSaved }) {
-  const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [cropTarget, setCropTarget] = useState(null); // { file, crop }
 
-  async function handleUpload(file) {
+  function selectFile(file) {
     try {
       validateImage(file);
+      setCropTarget({ file });
     } catch (error) {
       notify("error", error.message);
-      return;
     }
-    setPreview(URL.createObjectURL(file));
+  }
+
+  async function editSaved() {
     setBusy(true);
     try {
-      const { publicUrl, summary } = await uploadImage(file, room.slug);
+      setCropTarget(await openSavedImage(room.image_url));
+    } catch (error) {
+      notify("error", error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveProcessedImage(options) {
+    if (!cropTarget) return;
+    setBusy(true);
+    try {
+      const { publicUrl, summary } = await uploadImage(cropTarget.file, room.slug, options);
 
       const { error } = await supabase
         .from("dining")
@@ -156,7 +185,7 @@ function DiningThumbnailCard({ room, notify, onSaved }) {
         .eq("slug", room.slug);
       if (error) throw error;
 
-      setPreview(null);
+      setCropTarget(null);
       notify("success", <ImageUploadSummaryMessage title={`${room.name} thumbnail saved`} summary={summary} />);
       await onSaved();
     } catch (err) {
@@ -186,11 +215,21 @@ function DiningThumbnailCard({ room, notify, onSaved }) {
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
       <ImageSlot
-        src={preview || room.image_url}
+        src={room.image_url}
         busy={busy}
         label={`${room.name} image`}
-        onReplace={handleUpload}
+        onReplace={selectFile}
+        onEdit={editSaved}
         onRemove={handleDelete}
+      />
+
+      <ImageProcessingModal
+        open={Boolean(cropTarget)}
+        file={cropTarget?.file}
+        initialCrop={cropTarget?.crop}
+        aspect={THUMBNAIL_ASPECT}
+        onCancel={() => !busy && setCropTarget(null)}
+        onSave={saveProcessedImage}
       />
 
       <div className="mt-3">
@@ -296,7 +335,7 @@ function TextPreviewCard({ section, onEdit, onDelete, busy }) {
   );
 }
 
-function ImagePreviewCard({ section, onReplace, onDelete, busy }) {
+function ImagePreviewCard({ section, onEdit, onReplace, onDelete, busy }) {
   return (
     <div className="group relative rounded-lg border border-gray-200 bg-white p-3 max-w-2xl">
       <div className="flex items-start gap-3">
@@ -319,7 +358,18 @@ function ImagePreviewCard({ section, onReplace, onDelete, busy }) {
           )}
           <p className="text-xs text-gray-500 mt-1">Image</p>
         </div>
-        <div className="ml-3 flex flex-col items-end opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="ml-3 flex flex-col items-end transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+          {section.image_url ? (
+            <button
+              onClick={onEdit}
+              className="mb-1 p-1 text-gray-500 hover:text-indigo-600"
+              title="Edit image"
+              aria-label="Edit image"
+              disabled={busy}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          ) : null}
           <button
             onClick={onReplace}
             className="mb-1 p-1 text-gray-500 hover:text-indigo-600"
@@ -392,6 +442,7 @@ function SectionReorderItem({
           ) : (
             <ImagePreviewCard
               section={section}
+              onEdit={onEdit}
               onReplace={onReplace}
               onDelete={onDelete}
               busy={busyImage}
@@ -420,6 +471,7 @@ function RoomEditorSection({ room, notify }) {
 
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [cropFile, setCropFile] = useState(null);
+  const [savedCrop, setSavedCrop] = useState(null);
   const [imageEditTarget, setImageEditTarget] = useState(null); // section id or null for new
   const [imageBusy, setImageBusy] = useState(false);
   const hiddenFileInputRef = useRef(null);
@@ -548,6 +600,21 @@ function RoomEditorSection({ room, notify }) {
     hiddenFileInputRef.current?.click();
   };
 
+  const handleEditImage = async (section) => {
+    setImageBusy(true);
+    try {
+      const { file, crop } = await openSavedImage(section.image_url);
+      setImageEditTarget(section.id);
+      setSavedCrop(crop);
+      setCropFile(file);
+      setImageModalOpen(true);
+    } catch (err) {
+      notify("error", err.message);
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -558,6 +625,7 @@ function RoomEditorSection({ room, notify }) {
         e.target.value = "";
         return;
       }
+      setSavedCrop(null);
       setCropFile(file);
       setImageModalOpen(true);
     }
@@ -708,6 +776,7 @@ function RoomEditorSection({ room, notify }) {
                   <ImageProcessingModal
                     open={imageModalOpen}
                     file={cropFile}
+                    initialCrop={savedCrop}
                     onCancel={() => {
                       setImageModalOpen(false);
                       setCropFile(null);
@@ -742,7 +811,11 @@ function RoomEditorSection({ room, notify }) {
                           section={section}
                           isEditing={editingTextId === section.id}
                           onStartDrag={handleDragEnd}
-                          onEdit={() => handleEditText(section)}
+                          onEdit={() =>
+                            section.section_type === "text"
+                              ? handleEditText(section)
+                              : handleEditImage(section)
+                          }
                           onDelete={() =>
                             section.section_type === "text"
                               ? handleDeleteText(section.id)

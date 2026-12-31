@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, CheckCircle2, ImagePlus, Loader2, RotateCcw, Save } from "lucide-react";
+import { AlertCircle, CheckCircle2, ImagePlus, Loader2, Pencil, RotateCcw, Save } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import {
   DEFAULT_FOOTER,
@@ -12,6 +12,7 @@ import defaultLogo from "../../assets/logo.png";
 import ImageProcessingModal from "../components/ImageProcessingModal";
 import ImageUploadSummaryMessage from "../components/ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { openSavedImage, storeImageSource, storedImagePaths, withCropTag } from "../utils/savedImages";
 
 // Reuses the existing public `page-content` bucket; site-wide assets go under `site/`.
 const BUCKET = "page-content";
@@ -49,7 +50,7 @@ function storagePathFromUrl(publicUrl) {
 async function removeStoredImage(publicUrl) {
   const path = storagePathFromUrl(publicUrl);
   if (!path) return;
-  const { error } = await supabase.storage.from(BUCKET).remove([path]);
+  const { error } = await supabase.storage.from(BUCKET).remove(storedImagePaths(path));
   if (error) throw error;
 }
 
@@ -97,7 +98,7 @@ export default function SiteSettingsEditor() {
   const [header, setHeader] = useState({ logo_url: "", logo_alt: "" });
   const [footerDraft, setFooterDraft] = useState(emptyFooterDraft());
   const [savedFooter, setSavedFooter] = useState(emptyFooterDraft());
-  const [cropFile, setCropFile] = useState(null);
+  const [cropTarget, setCropTarget] = useState(null); // { file, crop }
   const [uploading, setUploading] = useState(false);
   const [savingHeader, setSavingHeader] = useState(false);
   const [savingFooter, setSavingFooter] = useState(false);
@@ -134,7 +135,7 @@ export default function SiteSettingsEditor() {
     if (!file) return;
     try {
       validateImage(file);
-      setCropFile(file);
+      setCropTarget({ file });
     } catch (error) {
       notify("error", error.message);
     }
@@ -158,31 +159,44 @@ export default function SiteSettingsEditor() {
     }
   }
 
+  async function editLogo() {
+    setUploading(true);
+    try {
+      setCropTarget(await openSavedImage(logoPreview));
+    } catch (error) {
+      notify("error", error.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function uploadLogo(options) {
-    if (!cropFile) return;
+    if (!cropTarget) return;
+    const { file } = cropTarget;
     setUploading(true);
     let uploadedPath = null;
     try {
       // Keep logos sharp on high-density screens; the navbar shows them 36px tall.
-      const processed = await processImage(cropFile, { ...options, maxWidth: 1200, maxHeight: 400, quality: 90 });
+      const processed = await processImage(file, { ...options, maxWidth: 1200, maxHeight: 400, quality: 90 });
       const summary = getImageProcessingSummary(processed);
-      uploadedPath = `${STORAGE_PREFIX}logo-${Date.now()}.webp`;
+      uploadedPath = withCropTag(`${STORAGE_PREFIX}logo-${Date.now()}.webp`, options.crop);
       const { error } = await supabase.storage
         .from(BUCKET)
         .upload(uploadedPath, processed, { upsert: false, cacheControl: "31536000", contentType: "image/webp" });
       if (error) throw error;
       const { data } = supabase.storage.from(BUCKET).getPublicUrl(uploadedPath);
       if (!data?.publicUrl) throw new Error("Could not create an image URL");
+      await storeImageSource(supabase.storage.from(BUCKET), uploadedPath, file);
 
       const previousUrl = header.logo_url;
       await saveSiteSettings("header", { logo_url: data.publicUrl, logo_alt: header.logo_alt.trim() || null });
       uploadedPath = null;
       setHeader((current) => ({ ...current, logo_url: data.publicUrl }));
-      setCropFile(null);
+      setCropTarget(null);
       notify("success", <ImageUploadSummaryMessage title="Logo updated" summary={summary} />);
       if (previousUrl) removeStoredImage(previousUrl).catch(() => {});
     } catch (error) {
-      if (uploadedPath) await supabase.storage.from(BUCKET).remove([uploadedPath]).catch(() => {});
+      if (uploadedPath) await supabase.storage.from(BUCKET).remove(storedImagePaths(uploadedPath)).catch(() => {});
       notify("error", error.message || "Could not upload the logo");
     } finally {
       setUploading(false);
@@ -262,6 +276,14 @@ export default function SiteSettingsEditor() {
                 {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                 Upload new logo
               </button>
+              <button
+                type="button"
+                onClick={editLogo}
+                disabled={uploading || savingHeader}
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+              >
+                <Pencil className="h-4 w-4" /> Edit logo
+              </button>
               {header.logo_url ? (
                 <button
                   type="button"
@@ -337,10 +359,11 @@ export default function SiteSettingsEditor() {
       )}
 
       <ImageProcessingModal
-        open={Boolean(cropFile)}
-        file={cropFile}
+        open={Boolean(cropTarget)}
+        file={cropTarget?.file}
+        initialCrop={cropTarget?.crop}
         aspect={null}
-        onCancel={() => !uploading && setCropFile(null)}
+        onCancel={() => !uploading && setCropTarget(null)}
         onSave={uploadLogo}
       />
     </div>

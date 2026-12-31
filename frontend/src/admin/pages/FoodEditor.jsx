@@ -13,27 +13,35 @@ import { supabase } from "../../lib/supabase";
 import ImageProcessingModal from "../components/ImageProcessingModal";
 import ImageUploadSummaryMessage from "../components/ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { openSavedImage, storeImageSource, storedImagePaths, withCropTag } from "../utils/savedImages";
 import PageLayoutEditor from "../components/PageLayoutEditor";
 import MenuImagesEditor from "../components/MenuImagesEditor";
 import { getFoodPageKey } from "../../lib/pageLayouts";
 import { FOOD_CUISINES, FOOD_TEXT_SLUGS } from "../../lib/foodCuisines";
 
-const BUCKET = "food";
+// New cuisine images go to "page-content" (same as the menu pages): the "food"
+// bucket rejects uploads from signed-in admins. Older images still live in "food".
+const BUCKET = "page-content";
+const LEGACY_BUCKET = "food";
+const CUISINE_FOLDER = "food-categories";
+// The /food page shows cuisine images in 16:10 boxes.
+const CUISINE_ASPECT = 16 / 10;
 
 function tempId() {
   return `tmp_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-// Helper to extract storage path from a public URL
-function getStoragePathFromPublicUrl(publicUrl) {
-  const url = new URL(publicUrl);
-  const marker = `/object/public/${BUCKET}/`;
-  const markerIndex = url.pathname.indexOf(marker);
-  if (markerIndex === -1) {
-    throw new Error("Could not resolve storage path from image URL");
+// Finds the bucket and path of a stored image from its public URL.
+function getStoredObject(publicUrl) {
+  const { pathname } = new URL(publicUrl);
+  for (const bucket of [BUCKET, LEGACY_BUCKET]) {
+    const marker = `/object/public/${bucket}/`;
+    const markerIndex = pathname.indexOf(marker);
+    if (markerIndex !== -1) {
+      return { bucket, path: decodeURIComponent(pathname.slice(markerIndex + marker.length)) };
+    }
   }
-
-  return decodeURIComponent(url.pathname.slice(markerIndex + marker.length));
+  throw new Error("Could not resolve storage path from image URL");
 }
 
 // Uploads to Storage and returns a public URL. Never touches the DB itself,
@@ -42,7 +50,7 @@ async function uploadImage(file, folder, options = {}) {
   try {
     const processedFile = await processImage(file, options);
     const summary = getImageProcessingSummary(processedFile);
-    const path = `${folder}/${tempId()}.webp`;
+    const path = withCropTag(`${folder}/${tempId()}.webp`, options.crop);
 
     const { error } = await supabase.storage
       .from(BUCKET)
@@ -53,6 +61,7 @@ async function uploadImage(file, folder, options = {}) {
       });
 
     if (error) throw error;
+    await storeImageSource(supabase.storage.from(BUCKET), path, file);
 
     const { data } = supabase.storage
       .from(BUCKET)
@@ -90,7 +99,7 @@ function Toast({ toast }) {
 /* ---------- Image slot (preview / replace / remove) ---------- */
 // src is always either a Supabase public URL, or a transient blob: object URL
 // used purely for instant preview before the real upload completes. Never base64.
-function ImageSlot({ src, onReplace, onRemove, busy, ratio = "aspect-[16/10]", label = "Upload image" }) {
+function ImageSlot({ src, onReplace, onEdit, onRemove, busy, ratio = "aspect-[16/10]", label = "Upload image" }) {
   const inputRef = useRef(null);
   return (
     <div className={`group relative ${ratio} w-full overflow-hidden rounded-xl bg-gray-100`}>
@@ -108,7 +117,9 @@ function ImageSlot({ src, onReplace, onRemove, busy, ratio = "aspect-[16/10]", l
           <Loader2 className="h-5 w-5 animate-spin text-white" />
         </div>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center gap-2 opacity-0 transition-opacity group-hover:bg-black/40 group-hover:opacity-100">
+        <div className={`absolute inset-0 flex items-center justify-center gap-2 transition-opacity sm:group-focus-within:bg-black/40 sm:group-focus-within:opacity-100 sm:group-hover:bg-black/40 sm:group-hover:opacity-100 ${
+            src ? "bg-black/25 opacity-100 sm:bg-transparent sm:opacity-0" : "opacity-100"
+          }`}>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
@@ -116,6 +127,15 @@ function ImageSlot({ src, onReplace, onRemove, busy, ratio = "aspect-[16/10]", l
           >
             {src ? "Replace" : "Upload"}
           </button>
+          {src && onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-gray-800 shadow"
+            >
+              Edit
+            </button>
+          ) : null}
           {src ? (
             <button
               type="button"
@@ -152,12 +172,40 @@ function CuisineLandingCard({ cuisine, notify, onSaved }) {
   const [preview, setPreview] = useState(null);
   const [pendingFile, setPendingFile] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [processingModal, setProcessingModal] = useState({ open: false, file: null, onSave: null });
+  const [cropTarget, setCropTarget] = useState(null); // { file, crop }
 
-  function openProcessingModal(file, onSave) {
+  function selectFile(file) {
     try {
       validateImage(file);
-      setProcessingModal({ open: true, file, onSave });
+      setCropTarget({ file });
+    } catch (error) {
+      notify("error", error.message);
+    }
+  }
+
+  async function editImage() {
+    if (pendingFile) {
+      setCropTarget({ file: pendingFile.file, crop: pendingFile.options.crop });
+      return;
+    }
+    setBusy(true);
+    try {
+      setCropTarget(await openSavedImage(cuisine.image_url));
+    } catch (error) {
+      notify("error", error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Show the edited image on the card; it is uploaded when the admin presses Save.
+  async function applyEdit(options) {
+    const { file } = cropTarget;
+    try {
+      const processed = await processImage(file, options);
+      setPendingFile({ file, options });
+      setPreview(URL.createObjectURL(processed));
+      setCropTarget(null);
     } catch (error) {
       notify("error", error.message);
     }
@@ -168,7 +216,7 @@ function CuisineLandingCard({ cuisine, notify, onSaved }) {
     setBusy(true);
     try {
       console.log(`[Cuisine Upload] Saving ${cuisine.name} cuisine image`);
-      const { publicUrl, summary } = await uploadImage(pendingFile.file, "categories", pendingFile.options);
+      const { publicUrl, summary } = await uploadImage(pendingFile.file, CUISINE_FOLDER, pendingFile.options);
 
       const { error } = await supabase
         .from("food_cuisines")
@@ -199,8 +247,8 @@ function CuisineLandingCard({ cuisine, notify, onSaved }) {
 
     setBusy(true);
     try {
-      const storagePath = getStoragePathFromPublicUrl(cuisine.image_url);
-      const { error: storageError } = await supabase.storage.from(BUCKET).remove([storagePath]);
+      const { bucket, path } = getStoredObject(cuisine.image_url);
+      const { error: storageError } = await supabase.storage.from(bucket).remove(storedImagePaths(path));
       if (storageError) throw storageError;
 
       const { error } = await supabase
@@ -226,23 +274,18 @@ function CuisineLandingCard({ cuisine, notify, onSaved }) {
         src={preview || cuisine.image_url}
         busy={busy}
         label={`${cuisine.name} image`}
-        onReplace={(file) =>
-          openProcessingModal(file, (options) => {
-            setPendingFile({ file, options });
-            setPreview(URL.createObjectURL(file));
-          })
-        }
+        onReplace={selectFile}
+        onEdit={editImage}
         onRemove={handleRemove}
       />
 
       <ImageProcessingModal
-        open={processingModal.open}
-        file={processingModal.file}
-        onCancel={() => setProcessingModal({ open: false, file: null, onSave: null })}
-        onSave={(options) => {
-          processingModal.onSave?.(options);
-          setProcessingModal({ open: false, file: null, onSave: null });
-        }}
+        open={Boolean(cropTarget)}
+        file={cropTarget?.file}
+        initialCrop={cropTarget?.crop}
+        aspect={CUISINE_ASPECT}
+        onCancel={() => setCropTarget(null)}
+        onSave={applyEdit}
       />
 
       <div className="mt-3">
