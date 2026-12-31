@@ -22,6 +22,7 @@ import PressCard, { DEFAULT_LOGO_BG } from "../../components/PressCard";
 import ImageUploadSummaryMessage from "../components/ImageUploadSummaryMessage";
 import ImageProcessingModal from "../components/ImageProcessingModal";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { openSavedImage, storeImageSource, withCropTag } from "../utils/savedImages";
 import { detectLogoBackground } from "../utils/detectLogoBackground";
 
 // Existing public bucket; logos live under their own folder.
@@ -49,7 +50,10 @@ function normaliseLink(value) {
 async function uploadLogo(file, options = {}) {
   const processedFile = await processImage(file, options);
   const summary = getImageProcessingSummary(processedFile);
-  const path = `${LOGO_FOLDER}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.webp`;
+  const path = withCropTag(
+    `${LOGO_FOLDER}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.webp`,
+    options.crop,
+  );
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
     .upload(path, processedFile, { upsert: true, cacheControl: "3600", contentType: "image/webp" });
@@ -57,6 +61,7 @@ async function uploadLogo(file, options = {}) {
 
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
   if (!data?.publicUrl) throw new Error("Could not resolve public URL for uploaded logo");
+  await storeImageSource(supabase.storage.from(BUCKET), path, file);
   return { publicUrl: data.publicUrl, summary };
 }
 
@@ -208,6 +213,7 @@ export default function PressEditor() {
 
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [fileToCrop, setFileToCrop] = useState(null);
+  const [savedCrop, setSavedCrop] = useState(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [detectedColor, setDetectedColor] = useState(null);
   const [detecting, setDetecting] = useState(false);
@@ -354,12 +360,27 @@ export default function PressEditor() {
     if (!file) return;
     try {
       validateImage(file);
+      setSavedCrop(null);
       setFileToCrop(file);
       setImageModalOpen(true);
     } catch (err) {
       notify("error", err.message);
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleEditLogo = async () => {
+    setImageBusy(true);
+    try {
+      const { file, crop } = await openSavedImage(formData.logo_url);
+      setSavedCrop(crop);
+      setFileToCrop(file);
+      setImageModalOpen(true);
+    } catch (err) {
+      notify("error", err.message);
+    } finally {
+      setImageBusy(false);
+    }
   };
 
   const runDetection = async (source) => {
@@ -405,7 +426,8 @@ export default function PressEditor() {
     try {
       const [{ publicUrl, summary }] = await Promise.all([
         uploadLogo(fileToCrop, options),
-        runDetection(source),
+        // Editing a saved logo keeps the background colour already chosen for it.
+        fileToCrop.isSavedImage ? null : runDetection(source),
       ]);
       logoSourceRef.current = source;
       setField("logo_url", publicUrl);
@@ -511,7 +533,7 @@ export default function PressEditor() {
                       <label className="block text-sm font-medium text-gray-700">
                         Publication logo <span className="text-rose-600">*</span>
                       </label>
-                      <p className="mt-0.5 text-xs text-gray-500">JPG or PNG. You can crop it before it is compressed and uploaded.</p>
+                      <p className="mt-0.5 text-xs text-gray-500">JPG or PNG. You can crop and zoom it before it is compressed and uploaded.</p>
                       <div
                         className="group relative mt-3 flex h-36 w-full max-w-sm items-center justify-center overflow-hidden rounded-xl border border-gray-200 p-4"
                         style={{ backgroundColor: formData.logo_url ? formData.logo_bg_color : undefined }}
@@ -519,7 +541,16 @@ export default function PressEditor() {
                         {formData.logo_url ? (
                           <>
                             <img src={formData.logo_url} alt="" className="max-h-full max-w-full object-contain" />
-                            <div className="absolute inset-0 flex items-center justify-center gap-3 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                            <div className="absolute inset-0 flex items-center justify-center gap-3 bg-black/40 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                              <button
+                                type="button"
+                                onClick={handleEditLogo}
+                                className="rounded-lg bg-white/20 p-2 text-white backdrop-blur-sm hover:bg-white/30"
+                                title="Edit logo"
+                                aria-label="Edit logo"
+                              >
+                                <Pencil className="h-5 w-5" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => fileInputRef.current?.click()}
@@ -672,6 +703,7 @@ export default function PressEditor() {
           setFileToCrop(null);
         }}
         file={fileToCrop}
+        initialCrop={savedCrop}
         onSave={handleProcessedImage}
         aspect={null}
       />

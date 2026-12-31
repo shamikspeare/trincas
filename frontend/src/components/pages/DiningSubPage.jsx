@@ -75,7 +75,7 @@ export default function DiningSubPage() {
   }
 
   if (error) {
-    return <main className="w-full bg-white min-h-[60vh] flex items-center justify-center"><div className="text-center"><p className="text-gray-500 mb-4">Failed to load page.</p><Link to="/dining" className="text-indigo-600 underline">Back to Dining</Link></div></main>;
+    return <main className="w-full bg-white min-h-[60vh] flex items-center justify-center"><div className="text-center"><p className="text-gray-500 mb-4">Failed to load page.</p><Link to="/dining" className="text-indigo-600 underline">Back to Dining Spaces</Link></div></main>;
   }
 
   return (
@@ -109,7 +109,7 @@ export default function DiningSubPage() {
             ) : <div className="rounded-2xl border border-dashed p-8 text-center text-gray-500">No content available for this page yet.</div>}
           </div>
 
-          <div className="mt-10 text-center"><Link to="/dining" className="text-indigo-600 underline">Back to Dining</Link></div>
+          <div className="mt-10 text-center"><Link to="/dining" className="text-indigo-600 underline">Back to Dining Spaces</Link></div>
         </div>
       </div>
     </main>

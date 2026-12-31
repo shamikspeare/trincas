@@ -5,6 +5,7 @@ import { fetchPageLayout, mergePageMediaItems, normalizeInstagramUrl } from "../
 import { sanitizeHtml } from "../../lib/sanitize";
 import ImageUploadSummaryMessage from "./ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { openSavedImage, storeImageSource, storedImagePaths, withCropTag } from "../utils/savedImages";
 import ImageProcessingModal from "./ImageProcessingModal";
 import RichTextEditor from "./RichTextEditor";
 
@@ -17,11 +18,12 @@ function tempId() {
 async function uploadPageImage(file, pageKey, options = {}) {
   const processed = await processImage(file, options);
   const summary = getImageProcessingSummary(processed);
-  const path = `${pageKey.replace(/[^a-z0-9-]/gi, "-")}/${tempId()}.webp`;
+  const path = withCropTag(`${pageKey.replace(/[^a-z0-9-]/gi, "-")}/${tempId()}.webp`, options.crop);
   const { error } = await supabase.storage.from(BUCKET).upload(path, processed, { upsert: false, cacheControl: "3600", contentType: "image/webp" });
   if (error) throw error;
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
   if (!data?.publicUrl) throw new Error("Could not create an image URL");
+  await storeImageSource(supabase.storage.from(BUCKET), path, file);
   return { publicUrl: data.publicUrl, storagePath: path, summary };
 }
 
@@ -43,11 +45,11 @@ async function removePageImage(publicUrlOrPath) {
     ? pageContentStoragePath(publicUrlOrPath)
     : publicUrlOrPath;
   if (!path) return;
-  const { error } = await supabase.storage.from(BUCKET).remove([path]);
+  const { error } = await supabase.storage.from(BUCKET).remove(storedImagePaths(path));
   if (error) throw error;
 }
 
-function ImageSlot({ src, label, busy, onSelect, onRemove, ratio = "aspect-[16/10]", fit = "cover" }) {
+function ImageSlot({ src, label, busy, onSelect, onEdit, onRemove, ratio = "aspect-[16/10]", fit = "cover" }) {
   const inputRef = useRef(null);
   return (
     <div className={`group relative w-full overflow-hidden rounded-xl bg-gray-100 ${ratio}`}>
@@ -62,6 +64,7 @@ function ImageSlot({ src, label, busy, onSelect, onRemove, ratio = "aspect-[16/1
           <button type="button" onClick={() => inputRef.current?.click()} className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-gray-800 shadow">
             {src ? "Replace" : "Upload"}
           </button>
+          {src && onEdit ? <button type="button" onClick={onEdit} className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-gray-800 shadow">Edit</button> : null}
           {src ? <button type="button" onClick={onRemove} className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-rose-600 shadow">Remove</button> : null}
         </div>
       )}
@@ -179,6 +182,17 @@ export default function PageLayoutEditor({
       return;
     }
     setCropTarget({ file, target });
+  }
+
+  async function editSaved(imageUrl, target) {
+    setUploading(true);
+    try {
+      setCropTarget({ ...(await openSavedImage(imageUrl)), target });
+    } catch (err) {
+      notify?.("error", err.message);
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function saveProcessedImage(options) {
@@ -428,6 +442,7 @@ export default function PageLayoutEditor({
           label={leadImageLabel}
           busy={uploading}
           onSelect={(file) => openCrop(file, { kind: "lead" })}
+          onEdit={() => editSaved(layout.lead_image_url, { kind: "lead" })}
           onRemove={removeLeadImage}
           ratio={leadImagePreviewRatio}
           fit="contain"
@@ -517,7 +532,7 @@ export default function PageLayoutEditor({
 
                 {item.kind === "image" ? (
                   <>
-                    <ImageSlot src={item.image_url} label={cardItemLabel} busy={uploading} ratio="aspect-square" onSelect={(file) => openCrop(file, { kind: "image-card", id: item.id })} onRemove={() => removeImageCard(item.id)} />
+                    <ImageSlot src={item.image_url} label={cardItemLabel} busy={uploading} ratio="aspect-square" onSelect={(file) => openCrop(file, { kind: "image-card", id: item.id })} onEdit={() => editSaved(item.image_url, { kind: "image-card", id: item.id })} onRemove={() => removeImageCard(item.id)} />
                     <label className="mt-3 block text-xs font-medium text-gray-600" htmlFor={`image-card-name-${item.id}`}>{cardNameLabel}</label>
                     <input id={`image-card-name-${item.id}`} defaultValue={item.alt_text || ""} onBlur={(event) => updateImageAlt(item, event.target.value)} placeholder={cardNamePlaceholder} className="mt-1 w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none" />
                   </>
@@ -552,7 +567,7 @@ export default function PageLayoutEditor({
               {imageCards.map((card, index) => (
                 <div key={card.id} draggable onDragStart={() => setDragging({ type: "image", index })} onDragOver={(event) => event.preventDefault()} onDrop={() => handleImageDrop(index)} className="rounded-xl border border-gray-200 p-3">
                   <GripVertical className="mb-2 h-4 w-4 cursor-grab text-gray-300" />
-                  <ImageSlot src={card.image_url} label={cardItemLabel} busy={uploading} ratio="aspect-square" onSelect={(file) => openCrop(file, { kind: "image-card", id: card.id })} onRemove={() => removeImageCard(card.id)} />
+                  <ImageSlot src={card.image_url} label={cardItemLabel} busy={uploading} ratio="aspect-square" onSelect={(file) => openCrop(file, { kind: "image-card", id: card.id })} onEdit={() => editSaved(card.image_url, { kind: "image-card", id: card.id })} onRemove={() => removeImageCard(card.id)} />
                   <label className="mt-3 block text-xs font-medium text-gray-600" htmlFor={`image-card-name-${card.id}`}>{cardNameLabel}</label>
                   <input id={`image-card-name-${card.id}`} defaultValue={card.alt_text || ""} onBlur={(event) => updateImageAlt(card, event.target.value)} placeholder={cardNamePlaceholder} className="mt-1 w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none" />
                 </div>
@@ -587,6 +602,7 @@ export default function PageLayoutEditor({
       <ImageProcessingModal
         open={Boolean(cropTarget)}
         file={cropTarget?.file}
+        initialCrop={cropTarget?.crop}
         aspect={cropTarget?.target.kind === "lead" ? leadImageAspect : null}
         onCancel={() => setCropTarget(null)}
         onSave={saveProcessedImage}

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, CheckCircle2, ImagePlus, Loader2, RotateCcw, Save } from "lucide-react";
+import { AlertCircle, CheckCircle2, ImagePlus, Loader2, Pencil, RotateCcw, Save } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { fetchSiteSettings, saveSiteSettings } from "../../lib/siteSettings";
 import { LANDING_BUTTONS, LANDING_IMAGE_ASPECT } from "../../lib/landingButtons";
 import ImageProcessingModal from "../components/ImageProcessingModal";
 import ImageUploadSummaryMessage from "../components/ImageUploadSummaryMessage";
 import { IMAGE_ACCEPT, getImageProcessingSummary, processImage, validateImage } from "../utils/processImage";
+import { openSavedImage, storeImageSource, storedImagePaths, withCropTag } from "../utils/savedImages";
 
 // Reuses the existing public `page-content` bucket; landing images go under `landing/`.
 const BUCKET = "page-content";
@@ -30,7 +31,7 @@ function storagePathFromUrl(publicUrl) {
 async function removeStoredImage(publicUrl) {
   const path = storagePathFromUrl(publicUrl);
   if (!path) return;
-  const { error } = await supabase.storage.from(BUCKET).remove([path]);
+  const { error } = await supabase.storage.from(BUCKET).remove(storedImagePaths(path));
   if (error) throw error;
 }
 
@@ -72,7 +73,7 @@ export default function LandingEditor() {
   // Heading drafts per button id.
   const [drafts, setDrafts] = useState({});
   const [busyId, setBusyId] = useState(null);
-  const [crop, setCrop] = useState(null); // { id, file }
+  const [crop, setCrop] = useState(null); // { id, file, crop }
   const fileInputRef = useRef(null);
   const pendingIdRef = useRef(null);
   const toastTimer = useRef(null);
@@ -139,6 +140,17 @@ export default function LandingEditor() {
     }
   }
 
+  async function editImage(id, imageUrl) {
+    setBusyId(id);
+    try {
+      setCrop({ id, ...(await openSavedImage(imageUrl)) });
+    } catch (error) {
+      notify("error", error.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function uploadImage(options) {
     if (!crop) return;
     const { id, file } = crop;
@@ -148,13 +160,14 @@ export default function LandingEditor() {
       // The buttons show at most ~520px wide; 1448px keeps them sharp on high-density screens.
       const processed = await processImage(file, { ...options, maxWidth: 1448, maxHeight: 1086, quality: 80 });
       const summary = getImageProcessingSummary(processed);
-      uploadedPath = `${STORAGE_PREFIX}${id}-${Date.now()}.webp`;
+      uploadedPath = withCropTag(`${STORAGE_PREFIX}${id}-${Date.now()}.webp`, options.crop);
       const { error } = await supabase.storage
         .from(BUCKET)
         .upload(uploadedPath, processed, { upsert: false, cacheControl: "31536000", contentType: "image/webp" });
       if (error) throw error;
       const { data } = supabase.storage.from(BUCKET).getPublicUrl(uploadedPath);
       if (!data?.publicUrl) throw new Error("Could not create an image URL");
+      await storeImageSource(supabase.storage.from(BUCKET), uploadedPath, file);
 
       const previousUrl = saved[id]?.image_url;
       await persist(id, { image_url: data.publicUrl });
@@ -163,7 +176,7 @@ export default function LandingEditor() {
       notify("success", <ImageUploadSummaryMessage title="Image updated" summary={summary} />);
       if (previousUrl) removeStoredImage(previousUrl).catch(() => {});
     } catch (error) {
-      if (uploadedPath) await supabase.storage.from(BUCKET).remove([uploadedPath]).catch(() => {});
+      if (uploadedPath) await supabase.storage.from(BUCKET).remove(storedImagePaths(uploadedPath)).catch(() => {});
       notify("error", error.message || "Could not upload the image");
     } finally {
       setBusyId(null);
@@ -228,6 +241,16 @@ export default function LandingEditor() {
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                     Upload new image
                   </button>
+                  {imageUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => editImage(button.id, imageUrl)}
+                      disabled={busy}
+                      className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      <Pencil className="h-4 w-4" /> Edit image
+                    </button>
+                  ) : null}
                   {entry.image_url ? (
                     <button
                       type="button"
@@ -270,6 +293,7 @@ export default function LandingEditor() {
       <ImageProcessingModal
         open={Boolean(crop)}
         file={crop?.file ?? null}
+        initialCrop={crop?.crop}
         aspect={LANDING_IMAGE_ASPECT}
         onCancel={() => busyId === null && setCrop(null)}
         onSave={uploadImage}
